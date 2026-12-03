@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulasi Electrical Safety Peralatan Medis</title>
+<style>
+:root{--navy:#1B263B;--cr:#A4133C;--gr:#00875A;--am:#E59400;--gy:#5C677D;--lt:#D9DEE6;--bg:#F5F7FA;--tx:#333D4F}
+*{box-sizing:border-box}body{margin:0;font-family:Calibri,Carlito,Segoe UI,Arial,sans-serif;color:var(--tx);background:var(--bg);font-size:17px}
+header{background:var(--navy);color:#fff;padding:14px 24px}header h1{margin:0;font-size:24px}header p{margin:2px 0 0;color:#C9D1DE;font-size:15px}
+nav{display:flex;gap:4px;padding:10px 24px 0;background:#fff;border-bottom:2px solid var(--lt);flex-wrap:wrap}
+nav button{border:0;background:none;padding:10px 16px;font-size:17px;font-weight:600;color:var(--gy);cursor:pointer;border-bottom:3px solid transparent}
+nav button.on{color:var(--cr);border-color:var(--cr)}
+main{max-width:1180px;margin:0 auto;padding:18px 24px 40px}.tab{display:none}.tab.on{display:block}
+.grid{display:grid;grid-template-columns:340px 1fr;gap:18px}@media(max-width:860px){.grid{grid-template-columns:1fr}}
+.card{background:#fff;border:1px solid var(--lt);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.card h3{margin:0 0 8px;font-size:18px;color:var(--navy)}
+label{display:block;margin:10px 0 2px;font-weight:600;font-size:15px}select,input[type=range]{width:100%}
+select{padding:6px;font-size:16px}.val{color:var(--cr);font-weight:700}
+.row{display:flex;gap:10px;flex-wrap:wrap}.kpi{flex:1;min-width:130px;background:var(--bg);border-radius:8px;padding:8px 10px}
+.kpi small{display:block;color:var(--gy);font-size:13px}.kpi b{font-size:21px}
+.verdict{padding:12px 14px;border-radius:8px;font-weight:700;font-size:18px;color:#fff;margin-top:10px}
+.v0{background:var(--gr)}.v1{background:#6C9A1F}.v2{background:var(--am)}.v3{background:#D9531E}.v4{background:var(--cr)}
+.note{color:var(--gy);font-size:15px;margin:8px 0 0}svg{width:100%;height:auto;display:block}
+.chk{display:flex;align-items:center;gap:8px;margin:8px 0;font-weight:600;font-size:16px}.chk input{width:18px;height:18px}
+.q{margin-bottom:16px}.q p{font-weight:700;margin:0 0 6px}.q button{display:block;width:100%;text-align:left;margin:4px 0;padding:8px 12px;border:1px solid var(--lt);background:#fff;border-radius:8px;font-size:16px;cursor:pointer}
+.q button.ok{background:#DDF3E8;border-color:var(--gr)}.q button.no{background:#FBE0E6;border-color:var(--cr)}.q .ex{display:none;color:var(--gy);font-size:15px;margin-top:4px}
+table{border-collapse:collapse;width:100%;font-size:16px}th{background:var(--navy);color:#fff;text-align:left;padding:6px 10px}td{padding:6px 10px;border-bottom:1px solid var(--lt)}
+</style></head><body>
+<header><h1>Simulasi Electrical Safety Peralatan Medis</h1><p>Instrumentasi Medis · Fisika UNPAR — alat bantu belajar, bukan pengganti standar atau pengujian nyata</p></header>
+<nav id="nav"><button class="on" data-t="t1">1. Makroshock</button><button data-t="t2">2. Gangguan pada alat</button><button data-t="t3">3. Mikroshock</button><button data-t="t4">4. Kuis</button></nav>
+<main>
+
+<section id="t1" class="tab on"><div class="grid"><div>
+<div class="card"><h3>Parameter</h3>
+<label>Tegangan sentuh <span class="val" id="a_Vv"></span></label><input type="range" id="a_V" min="12" max="400" value="230">
+<label>Kondisi kulit / jalur arus</label><select id="a_R">
+<option value="100000">Kulit kering, tangan-ke-kaki (±100 kΩ)</option><option value="10000">Kulit lembab (±10 kΩ)</option><option value="1500" selected>Kulit basah (±1,5 kΩ)</option><option value="500">Luka/kulit tertembus (±500 Ω)</option></select>
+<label>Durasi paparan <span class="val" id="a_Tv"></span></label><input type="range" id="a_T" min="0" max="3" step="0.01" value="1.7">
+<p class="note">Model: I = V / R. Resistansi dalam tubuh diabaikan, tangan-ke-kaki.</p></div>
+<div class="card"><h3>Ambang acuan (macroshock, 50/60 Hz)</h3><table><tr><td>≈ 1 mA</td><td>mulai terasa</td></tr><tr><td>10–20 mA</td><td>tak bisa melepas</td></tr><tr><td>≥ 30 mA</td><td>gangguan napas</td></tr><tr><td>≈ 75–100 mA</td><td>fibrilasi ventrikel</td></tr></table>
+<p class="note">Nilai pendekatan; lihat Webster Bab 14 dan IEC 60479-1.</p></div></div>
+<div><div class="card"><h3>Arus melalui tubuh</h3><div class="row"><div class="kpi"><small>Arus</small><b id="a_I"></b></div><div class="kpi"><small>Daya terdisipasi</small><b id="a_P"></b></div><div class="kpi"><small>Durasi</small><b id="a_Td"></b></div></div>
+<svg id="a_g" viewBox="0 0 800 130"></svg><div id="a_vd" class="verdict"></div>
+<p class="note" id="a_n"></p></div></div></div></section>
+
+<section id="t2" class="tab"><div class="grid"><div>
+<div class="card"><h3>Sistem catu daya</h3><select id="b_sys"><option value="tn">TN biasa (MCB 16 A)</option><option value="rcd">TN + RCD/GPAS 30 mA</option><option value="it">Sistem IT medis + IMD</option></select>
+<label class="chk"><input type="checkbox" id="b_gnd" checked> Kabel pembumian (PE) utuh</label>
+<label class="chk"><input type="checkbox" id="b_flt" checked> Isolasi rusak (fasa ke selungkup)</label>
+<label>Resistansi gangguan isolasi <span class="val" id="b_Rfv"></span></label><input type="range" id="b_Rf" min="0" max="6" step="0.05" value="1">
+<label>Orang menyentuh selungkup</label><select id="b_Rp"><option value="50000">Kering (50 kΩ)</option><option value="5000">Lembab (5 kΩ)</option><option value="1000" selected>Basah (1 kΩ)</option></select>
+<p class="note">Coba: pembumian putus + isolasi rusak, lalu ganti sistemnya.</p></div></div>
+<div><div class="card"><h3>Rangkaian</h3><svg id="b_svg" viewBox="0 0 800 330"></svg>
+<div class="row"><div class="kpi"><small>Arus gangguan</small><b id="b_If"></b></div><div class="kpi"><small>Tegangan selungkup</small><b id="b_Vc"></b></div><div class="kpi"><small>Arus lewat orang</small><b id="b_Ip"></b></div><div class="kpi"><small>Pemutusan</small><b id="b_t"></b></div></div>
+<svg id="b_g" viewBox="0 0 800 130"></svg><div id="b_vd" class="verdict"></div><p class="note" id="b_n"></p></div></div></div></section>
+
+<section id="t3" class="tab"><div class="grid"><div>
+<div class="card"><h3>Pasien dengan kateter intrakardiak</h3>
+<label>Tipe bagian terapan / kondisi alat</label><select id="c_m"><option value="100">Normal, tipe B/BF (arus bocor 100 µA)</option><option value="10">Normal, tipe CF (10 µA)</option><option value="500" selected>Gangguan tunggal, tipe B/BF (500 µA)</option><option value="50">Gangguan tunggal, tipe CF (50 µA)</option></select>
+<label class="chk"><input type="checkbox" id="c_open"> Kabel pembumian putus</label>
+<label>Resistansi PE & ikatan ekuipotensial <span class="val" id="c_Rgv"></span></label><input type="range" id="c_Rg" min="-2" max="2" step="0.05" value="-0.7">
+<label>Resistansi jalur kateter–tubuh <span class="val" id="c_Rpv"></span></label><input type="range" id="c_Rp" min="2" max="4" step="0.05" value="3.2">
+<p class="note">Model: arus bocor alat Il terbagi antara PE (Rg) dan jalur pasien (Rp).<br>Ip = Il · Rg / (Rg + Rp).</p></div></div>
+<div><div class="card"><h3>Arus yang lewat jantung</h3><div class="row"><div class="kpi"><small>Arus bocor alat</small><b id="c_Il"></b></div><div class="kpi"><small>Beda potensial selungkup–tanah</small><b id="c_dV"></b></div><div class="kpi"><small>Arus lewat pasien</small><b id="c_Ip"></b></div></div>
+<svg id="c_g" viewBox="0 0 800 130"></svg><div id="c_vd" class="verdict"></div><p class="note" id="c_n"></p></div></div></div></section>
+
+<section id="t4" class="tab"><div class="card"><h3>Kuis cepat</h3><div id="qz"></div><div id="sc" class="val"></div></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function fmt(I){const a=Math.abs(I);if(a>=1)return I.toFixed(a>=100?0:2)+' A';if(a>=1e-3)return (I*1e3).toPrecision(3)+' mA';if(a>=1e-6)return (I*1e6).toPrecision(3)+' µA';return (I*1e9).toPrecision(3)+' nA'}
+function fmtR(R){return R>=1e6?(R/1e6).toPrecision(3)+' MΩ':R>=1e3?(R/1e3).toPrecision(3)+' kΩ':R.toPrecision(3)+' Ω'}
+// gauge log 1 µA .. 100 A
+function gauge(id,I,mode){
+ const x0=30,x1=770,lo=-6,hi=2,X=v=>x0+(Math.log10(Math.max(v,1e-7))-lo)/(hi-lo)*(x1-x0);
+ const zones=mode==='micro'?[[1e-6,1e-5,'#00875A'],[1e-5,1e-4,'#E59400'],[1e-4,1e2,'#A4133C']]:
+  [[1e-6,1e-3,'#00875A'],[1e-3,1e-2,'#6C9A1F'],[1e-2,3e-2,'#E59400'],[3e-2,1e-1,'#D9531E'],[1e-1,1e2,'#A4133C']];
+ let s='';zones.forEach(z=>s+=`<rect x="${X(z[0])}" y="40" width="${X(z[1])-X(z[0])}" height="26" fill="${z[2]}"/>`);
+ [[1e-6,'1 µA'],[1e-5,'10 µA'],[1e-4,'100 µA'],[1e-3,'1 mA'],[1e-2,'10 mA'],[1e-1,'100 mA'],[1,'1 A'],[10,'10 A'],[100,'100 A']].forEach(t=>{s+=`<line x1="${X(t[0])}" x2="${X(t[0])}" y1="66" y2="74" stroke="#5C677D"/><text x="${X(t[0])}" y="92" font-size="14" text-anchor="middle" fill="#5C677D">${t[1]}</text>`});
+ if(I>0){const x=Math.min(Math.max(X(I),x0),x1);s+=`<path d="M${x-9} 18 L${x+9} 18 L${x} 38 Z" fill="#1B263B"/><text x="${x}" y="14" font-size="15" font-weight="700" text-anchor="${x>700?'end':x<80?'start':'middle'}" fill="#1B263B">${fmt(I)}</text>`}
+ s+=`<text x="${x0}" y="120" font-size="13" fill="#5C677D">skala logaritmik · ${mode==='micro'?'zona mikroshock: hijau ≤ 10 µA, kuning 10–100 µA, merah > 100 µA':'zona macroshock'}</text>`;
+ $(id).innerHTML=s}
+function macroClass(I,t){
+ if(I<0.5e-3)return[0,'Tidak terasa','Arus di bawah ambang persepsi.'];
+ if(I<5e-3)return[1,'Terasa (kesemutan)','Di atas ambang persepsi, belum berbahaya.'];
+ if(I<10e-3)return[2,'Nyeri, masih bisa melepas','Mendekati ambang tak-bisa-melepas.'];
+ if(I<30e-3)return[3,'Otot kejang, tak bisa melepas','Korban tak dapat melepas konduktor; risiko naik seiring durasi.'];
+ if(I<100e-3)return[3,'Gangguan pernapasan, risiko fibrilasi','Berbahaya jika durasi lebih dari beberapa ratus ms.'];
+ return[4,'Fibrilasi ventrikel / luka bakar','Arus ini dapat memicu fibrilasi; di atas 1 A terjadi luka bakar dan henti jantung.'];}
+// ---- Tab 1
+function t1(){const V=+$('a_V').value,R=+$('a_R').value,T=Math.pow(10,+$('a_T').value-2),I=V/R;
+ $('a_Vv').textContent=V+' V';$('a_Tv').textContent=(T<1?(T*1000).toFixed(0)+' ms':T.toFixed(1)+' s');
+ $('a_I').textContent=fmt(I);$('a_P').textContent=(I*I*R).toPrecision(2)+' W';$('a_Td').textContent=$('a_Tv').textContent;
+ gauge('a_g',I,'macro');const c=macroClass(I);$('a_vd').className='verdict v'+c[0];$('a_vd').textContent=c[1];
+ $('a_n').textContent=c[2]+(I>=75e-3&&T<0.05?' Durasi sangat singkat (<50 ms) menurunkan peluang fibrilasi, tetapi tidak menghilangkannya.':'')}
+['a_V','a_R','a_T'].forEach(i=>$(i).oninput=t1);
+// ---- Tab 2
+function t2(){
+ const V=230,sys=$('b_sys').value,gnd=$('b_gnd').checked,flt=$('b_flt').checked,Rp=+$('b_Rp').value;
+ const Rf=flt?Math.pow(10,+$('b_Rf').value):Infinity;$('b_Rfv').textContent=flt?fmtR(Rf):'— (tidak ada)';
+ const Rg=gnd?0.1:Infinity,Req=1/(1/Rg+1/Rp),Zi=sys==='it'?100000:0;
+ const If=flt?V/(Rf+Req+Zi):0,Vc=If*Req,Ip=Vc/Rp;
+ let t=Infinity,why='tidak ada pemutusan';
+ if(sys==='tn'||sys==='rcd'){
+  if(If>=80){t=0.02;why='MCB (hubung singkat)'}else if(If>=23){t=60;why='MCB (termal)'}
+  if(sys==='rcd'&&If>0.03){const tt=If>0.15?0.04:0.2;if(tt<t){t=tt;why='RCD 30 mA'}}}
+ const alarm=sys==='it'&&flt&&Rf<50000;
+ $('b_If').textContent=fmt(If);$('b_Vc').textContent=Vc.toPrecision(3)+' V';$('b_Ip').textContent=fmt(Ip);
+ $('b_t').textContent=t===Infinity?(alarm?'alarm IMD':'tidak ada'):(t<1?(t*1000)+' ms':t+' s');
+ gauge('b_g',Ip,'macro');
+ let c=macroClass(Ip,t),txt=c[1];
+ if(t<=0.04+1e-9&&Ip>=30e-3&&Ip<1)c=[2,'Arus berbahaya tetapi dibatasi waktu',''],txt='Arus berbahaya tetapi diputus cepat ('+why+')';
+ $('b_vd').className='verdict v'+c[0];$('b_vd').textContent=txt;
+ let n='';if(!flt)n='Tidak ada gangguan: arus bocor normal saja.';
+ else if(sys==='it')n=alarm?'Sistem IT: gangguan pertama tidak memutus suplai; IMD memberi alarm (isolasi < 50 kΩ) sehingga gangguan dapat diperbaiki sebelum gangguan kedua. Arus gangguan dibatasi impedansi IMD (≥ 100 kΩ).':'Sistem IT: gangguan isolasi masih di atas 50 kΩ, belum alarm.';
+ else if(!gnd)n='Pembumian putus: selungkup naik mendekati tegangan fasa dan seluruh arus gangguan melewati orang. '+(sys==='rcd'?'RCD mendeteksi arus sisa dan memutus.':'MCB tidak trip karena arus kecil (< 16 A): bahaya tersembunyi.');
+ else n='PE utuh: selungkup tetap bertegangan rendah karena PE beresistansi kecil; arus gangguan besar memicu pemutus.';
+ $('b_n').textContent=n;
+ // schematic
+ const hot=If>0,col=hot?'#A4133C':'#5C677D',pc=Ip>=10e-3?'#A4133C':Ip>=1e-3?'#E59400':'#00875A';
+ let s=`<rect x="20" y="30" width="130" height="200" rx="8" fill="#fff" stroke="#1B263B" stroke-width="2"/><text x="85" y="55" text-anchor="middle" font-size="16" font-weight="700">Jaring 230 V</text>`;
+ s+=sys==='it'?`<rect x="30" y="70" width="110" height="60" rx="6" fill="#EEF1F6" stroke="#5C677D"/><text x="85" y="95" text-anchor="middle" font-size="14">Trafo IT</text><text x="85" y="115" text-anchor="middle" font-size="14" fill="${alarm?'#E59400':'#00875A'}">IMD ${alarm?'● ALARM':'● OK'}</text>`:
+ `<rect x="30" y="70" width="110" height="60" rx="6" fill="#EEF1F6" stroke="#5C677D"/><text x="85" y="95" text-anchor="middle" font-size="14">${sys==='rcd'?'MCB + RCD':'MCB 16 A'}</text><text x="85" y="115" text-anchor="middle" font-size="14" fill="#5C677D">${t<Infinity?'TRIP '+why:'siaga'}</text>`;
+ s+=`<line x1="150" y1="100" x2="300" y2="100" stroke="${col}" stroke-width="4"/><line x1="150" y1="200" x2="300" y2="200" stroke="#5C677D" stroke-width="4"/>`;
+ s+=`<rect x="300" y="60" width="240" height="180" rx="10" fill="#fff" stroke="#1B263B" stroke-width="3"/><text x="420" y="82" text-anchor="middle" font-size="15" font-weight="700">Peralatan medis (selungkup)</text>`;
+ s+=`<circle cx="360" cy="150" r="22" fill="#EEF1F6" stroke="#5C677D"/><text x="360" y="155" text-anchor="middle" font-size="13">beban</text>`;
+ if(flt)s+=`<path d="M300 100 L380 100 L380 130 M380 130 L400 150 L370 165 L395 190" fill="none" stroke="#A4133C" stroke-width="3"/><text x="440" y="130" font-size="14" fill="#A4133C">gangguan ${fmtR(Rf)}</text>`;
+ s+=`<circle cx="500" cy="210" r="7" fill="${hot?col:'#5C677D'}"/>`;
+ // PE
+ s+=gnd?`<line x1="500" y1="210" x2="500" y2="290" stroke="#00875A" stroke-width="4"/><line x1="150" y1="290" x2="500" y2="290" stroke="#00875A" stroke-width="4" stroke-dasharray="0"/><text x="330" y="282" font-size="14" fill="#00875A">PE utuh (0,1 Ω)</text>`:
+ `<line x1="500" y1="210" x2="500" y2="250" stroke="#00875A" stroke-width="4"/><text x="512" y="262" font-size="20" fill="#A4133C" font-weight="700">✕ PE putus</text>`;
+ s+=`<text x="20" y="312" font-size="14" fill="#5C677D">tanah</text><line x1="20" y1="295" x2="780" y2="295" stroke="#8D99AE" stroke-dasharray="5 4"/>`;
+ // person
+ s+=`<line x1="540" y1="150" x2="650" y2="150" stroke="${pc}" stroke-width="${2+Math.min(Ip*400,8)}"/><circle cx="680" cy="100" r="20" fill="${pc}" opacity=".85"/><line x1="680" y1="120" x2="680" y2="210" stroke="${pc}" stroke-width="8"/><line x1="680" y1="145" x2="650" y2="150" stroke="${pc}" stroke-width="8"/><line x1="680" y1="210" x2="660" y2="288" stroke="${pc}" stroke-width="8"/><line x1="680" y1="210" x2="700" y2="288" stroke="${pc}" stroke-width="8"/>`;
+ s+=`<text x="740" y="150" text-anchor="middle" font-size="14" fill="#333D4F">${fmtR(Rp)}</text>`;
+ s+=`<text x="420" y="225" text-anchor="middle" font-size="15" font-weight="700" fill="${Vc>50?'#A4133C':'#333D4F'}">Vselungkup = ${Vc.toPrecision(3)} V</text>`;
+ $('b_svg').innerHTML=s}
+['b_sys','b_gnd','b_flt','b_Rf','b_Rp'].forEach(i=>$(i).oninput=t2);
+// ---- Tab 3
+function t3(){
+ const Il=+$('c_m').value*1e-6,open=$('c_open').checked,Rg=Math.pow(10,+$('c_Rg').value),Rp=Math.pow(10,+$('c_Rp').value);
+ $('c_Rgv').textContent=open?'∞ (putus)':fmtR(Rg);$('c_Rpv').textContent=fmtR(Rp);
+ const Rge=open?Infinity:Rg,dV=open?Il*Rp:Il*Rge*Rp/(Rge+Rp),Ip=open?Il:Il*Rge/(Rge+Rp);
+ $('c_Il').textContent=fmt(Il);$('c_dV').textContent=dV>=1e-3?(dV*1e3).toPrecision(3)+' mV':(dV*1e6).toPrecision(3)+' µV';$('c_Ip').textContent=fmt(Ip);
+ gauge('c_g',Ip,'micro');
+ const c=Ip<=10e-6?[0,'Di bawah batas 10 µA: aman untuk jantung'] : Ip<=100e-6?[2,'10–100 µA: risiko fibrilasi mulai ada'] : [4,'> 100 µA: dapat memicu fibrilasi ventrikel'];
+ $('c_vd').className='verdict v'+c[0];$('c_vd').textContent=c[1];
+ $('c_n').textContent=open?'Tanpa PE, seluruh arus bocor mencari jalur lewat pasien. Inilah alasan Kelompok 2 mensyaratkan ikatan ekuipotensial (≤ 0,2 Ω) dan alat tipe CF.':'PE beresistansi kecil menyerap hampir semua arus bocor (pembagi arus); beda potensial selungkup–tanah tetap sangat kecil. Ketatnya batas 10 µA karena arus langsung ke miokardium.'}
+['c_m','c_open','c_Rg','c_Rp'].forEach(i=>$(i).oninput=t3);
+// ---- Quiz
+const Q=[['Arus tubuh 230 V pada kulit basah (1,5 kΩ) kira-kira…',['0,15 mA','15 mA','150 mA','1,5 A'],2,'I = 230/1500 ≈ 153 mA, jauh di atas ambang fibrilasi.'],
+['Batas aman arus mikroshock ke jantung (tipe CF, kondisi normal) adalah…',['10 µA','1 mA','10 mA','100 mA'],0,'Batas 10 µA berlaku untuk jalur intrakardiak.'],
+['Mengapa kabel PE putus berbahaya meski MCB tidak trip?',['Tegangan jaring naik','Selungkup bisa bertegangan tanpa arus besar','Isolasi menjadi lebih baik','RCD tidak diperlukan'],1,'Arus gangguan kecil tak memicu MCB, tetapi selungkup mendekati tegangan fasa.'],
+['Keunggulan sistem IT medis pada gangguan isolasi pertama:',['Suplai langsung putus','Arus gangguan sangat kecil dan ada alarm IMD','Tegangan naik 2×','RCD tidak perlu'],1,'Suplai berlanjut, IMD memberi alarm sebelum gangguan kedua.'],
+['Arus ≈ 15 mA lewat lengan pada 50 Hz umumnya menyebabkan…',['Tidak terasa','Terasa ringan','Tak bisa melepas konduktor','Hanya kesemutan'],2,'Ambang let-go ≈ 10–20 mA.']];
+let score=0,done=0;
+$('qz').innerHTML=Q.map((q,i)=>`<div class="q"><p>${i+1}. ${q[0]}</p>${q[1].map((o,j)=>`<button data-q="${i}" data-o="${j}">${o}</button>`).join('')}<div class="ex" id="ex${i}">${q[3]}</div></div>`).join('');
+$('qz').onclick=e=>{const b=e.target.closest('button');if(!b||b.dataset.done)return;const i=+b.dataset.q,j=+b.dataset.o;
+ [...b.parentNode.querySelectorAll('button')].forEach(x=>x.dataset.done=1);
+ b.classList.add(j===Q[i][2]?'ok':'no');if(j!==Q[i][2])b.parentNode.querySelectorAll('button')[Q[i][2]].classList.add('ok');else score++;
+ $('ex'+i).style.display='block';done++;$('sc').textContent='Skor: '+score+' / '+done+(done===Q.length?' (selesai)':'')};
+// nav
+$('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;document.querySelectorAll('nav button,.tab').forEach(x=>x.classList.remove('on'));b.classList.add('on');$(b.dataset.t).classList.add('on')};
+t1();t2();t3();
+</script></body></html>
