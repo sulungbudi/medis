@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulator bukaan kolimator BNCT</title>
+<meta name="claude:search" content="Simulator interaktif semi-analitik untuk memilih ukuran bukaan kolimator BNCT berdasarkan ukuran dan kedalaman tumor otak. Pengguna mengubah bukaan, jari-jari tumor, kedalaman, konsentrasi boron, faktor biologis dan batas dosis, lalu melihat peta dosis, kurva kedalaman, DVH dan peta rekomendasi 3×3. Bergaya lembar data teknik berwarna kobalt.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--zone:light-dark(#eef2ff,#141a2e);--ink:light-dark(#111418,#e9ecf5);--mut:light-dark(#5b6170,#9aa3b8);--line:light-dark(#d7dcea,#28304a);--co:#1240e0;--co2:light-dark(#1240e0,#6f8dff);--ok:light-dark(#006c10,#53c556);--bad:light-dark(#c62828,#ff7b7b);--s1:light-dark(#257de0,#338ced);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888);--s4:light-dark(#f2a600,#d28e05);--s5:light-dark(#ee7fac,#e24d8b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+.mut{color:var(--mut)}.small{font-size:13px}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--co2);outline-offset:2px}
+pre,.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.strip{background:var(--co);color:#fff}
+.strip .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;justify-content:space-between;padding-top:18px;padding-bottom:16px}
+.strip h1{font-size:clamp(26px,4vw,40px)}
+.strip p{margin:4px 0 0;opacity:.85;font-size:15px;max-width:70ch}
+.warn{background:var(--zone);border-bottom:1px solid var(--line)}
+.warn p{margin:0;padding:10px 0;font-size:14px}
+</style>
+<header class="strip"><div class="wrap">
+  <div><h1>Bukaan kolimator vs ukuran &amp; kedalaman GBM</h1>
+  <p>Simulator semi-analitik untuk menjelajah desain studi PHITS 2027: 6 bukaan × 3 ukuran tumor × 3 kedalaman, dosis berbobot biologis, D95, DVH dan peta rekomendasi 3 × 3.</p></div>
+</div></header>
+<div class="warn"><div class="wrap"><p><b>Model ilustratif, bukan hasil Monte Carlo.</b> Fluks termal, neutron cepat dan gamma memakai fungsi empiris sederhana yang dikalibrasi ke tren umum berkas epitermal. Angka absolut hanya untuk melihat logika kriteria dan sensitivitas parameter, bukan untuk dikutip.</p></div></div>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;padding-top:20px;padding-bottom:20px}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.mapbox{position:relative;background:var(--zone);border:1px solid var(--line)}
+#map{width:100%;aspect-ratio:1/1.05;display:block;cursor:crosshair}
+#tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);padding:6px 9px;font-size:13px;line-height:1.35;display:none;box-shadow:0 2px 8px #0002;z-index:3;white-space:nowrap}
+.cbar{display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:13px;color:var(--mut)}
+.cbar i{flex:1;height:10px;background:linear-gradient(90deg,#000004,#3b0f70,#8c2981,#de4968,#fe9f6d,#fcfdbf)}
+.ctl h2{font-size:22px;margin-bottom:10px}
+.seg{margin:0 0 12px}
+.seg b{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+.seg div{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{min-height:40px;min-width:52px;padding:0 12px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--co);border-color:var(--co);color:#fff}
+.verdict{padding:10px 12px;border-left:4px solid var(--ok);background:var(--zone);margin:6px 0 12px;font-size:15px}
+.verdict.no{border-color:var(--bad)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.kpis div{background:var(--bg);padding:9px 10px}
+.kpis span{display:block;font-size:12.5px;color:var(--mut)}
+.kpis strong{font:600 22px/1.15 "Space Grotesk",Inter,sans-serif}
+.kpis em{font-style:normal;font-size:12.5px;color:var(--mut)}
+.kpis .over strong{color:var(--bad)}
+</style>
+<section class="wrap hero">
+  <div class="mapbox"><canvas id="map" aria-label="Peta dosis total berbobot biologis pada penampang kepala"></canvas><div id="tip"></div>
+    <div class="cbar"><span>0</span><i></i><span id="vmax">–</span><span>Gy-eq (skala dipotong di target D95)</span></div></div>
+  <div class="ctl">
+    <h2>Satu konfigurasi</h2>
+    <div class="seg"><b>Jari-jari bukaan (cm)</b><div id="segA"></div></div>
+    <div class="seg"><b>Jari-jari GTV (cm)</b><div id="segR"></div></div>
+    <div class="seg"><b>Kedalaman pusat GTV (cm)</b><div id="segD"></div></div>
+    <div id="verdict" class="verdict"></div>
+    <div class="kpis" id="kpis"></div>
+    <p class="small mut" id="presc" style="margin:8px 0 0"></p>
+  </div>
+</section>
+
+<style>
+.band{background:var(--zone);border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:22px 0}
+.band h2,.sec h2{font-size:clamp(22px,3vw,28px);margin-bottom:4px}
+.lead{margin:0 0 14px;color:var(--mut);max-width:75ch}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--bg);border:1px solid var(--line);padding:12px 14px;position:relative}
+.card h3{font-size:17px;margin-bottom:2px}
+.card p{margin:0 0 6px;font-size:13.5px;color:var(--mut)}
+.chart{width:100%;height:260px;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:var(--mut);margin-top:4px}
+.legend span::before{content:"";display:inline-block;width:14px;height:3px;border-radius:2px;background:var(--c);vertical-align:middle;margin-right:6px}
+.ctip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);padding:6px 9px;font-size:12.5px;line-height:1.4;display:none;box-shadow:0 2px 8px #0002;z-index:3;white-space:nowrap}
+</style>
+<section class="band"><div class="wrap">
+  <h2>Dosis di sumbu berkas dan DVH</h2>
+  <p class="lead">Semua dosis sudah dikalikan waktu penyinaran hasil preskripsi: waktu dihentikan saat organ normal pertama mencapai batasnya, atau saat batas waktu tercapai.</p>
+  <div class="two">
+    <div class="card"><h3>Dosis sepanjang sumbu</h3><p>Per komponen, Gy-eq. Pita abu-abu = PTV.</p><svg class="chart" id="cDepth"></svg>
+      <div class="legend"><span style="--c:var(--ink)">Total</span><span style="--c:var(--s1)">Boron</span><span style="--c:var(--s2)">Nitrogen</span><span style="--c:var(--s3)">Neutron cepat</span><span style="--c:var(--s4)">Gamma</span></div><div class="ctip"></div></div>
+    <div class="card"><h3>Histogram dosis-volume (kumulatif)</h3><p>% volume yang menerima ≥ dosis tertentu.</p><svg class="chart" id="cDvh"></svg>
+      <div class="legend"><span style="--c:var(--s1)">GTV</span><span style="--c:var(--s5)">PTV</span><span style="--c:var(--s2)">Otak normal</span><span style="--c:var(--s3)">Kulit</span></div><div class="ctip"></div></div>
+  </div>
+</div></section>
+
+<style>
+.sec{padding:24px 0}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-weight:600;color:var(--mut);font-size:12.5px}
+th:first-child,td:first-child{text-align:left}
+tr.best td{background:var(--zone);font-weight:600}
+td.no{color:var(--bad)}td.yes{color:var(--ok)}
+</style>
+<section class="wrap sec">
+  <h2 id="sweepTitle">Sapuan bukaan</h2>
+  <p class="lead" id="sweepLead"></p>
+  <div class="two">
+    <div class="card"><h3>D95 PTV pada preskripsi</h3><p>Gy-eq; garis putus = target D95.</p><svg class="chart" id="cD95"></svg><div class="ctip"></div></div>
+    <div class="card"><h3>Waktu untuk mencapai target D95</h3><p>Menit pada arus proton yang sama (sebanding dengan jumlah proton).</p><svg class="chart" id="cTime"></svg><div class="ctip"></div></div>
+  </div>
+  <div class="scroll" style="margin-top:14px"><table id="tSweep"></table></div>
+</section>
+
+<style>
+.mapgrid{display:grid;grid-template-columns:auto repeat(3,minmax(0,1fr));gap:6px;align-items:stretch}
+.mapgrid .hd{font-size:13px;color:var(--mut);display:flex;align-items:end;justify-content:center;padding:2px}
+.mapgrid .rh{font-size:13px;color:var(--mut);display:flex;align-items:center;padding-right:6px}
+.cell{border:1px solid var(--line);background:var(--bg);padding:10px;text-align:left;cursor:pointer;min-height:96px}
+.cell b{display:block;font:600 26px/1.1 "Space Grotesk",Inter,sans-serif}
+.cell span{font-size:12.5px;color:var(--mut);display:block}
+.cell.pick{background:var(--co);border-color:var(--co);color:#fff}.cell.pick span{color:#dbe3ff}
+.cell.none b{color:var(--bad)}
+.cell.geom{background:repeating-linear-gradient(45deg,var(--zone) 0 6px,var(--bg) 6px 12px)}
+.cell.sel{outline:3px solid var(--s4);outline-offset:1px}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.btn{min-height:44px;padding:0 16px;border:1px solid var(--co);background:var(--bg);color:var(--co2);cursor:pointer;font-weight:600}
+.btn.pri{background:var(--co);color:#fff}
+</style>
+<section class="band"><div class="wrap">
+  <h2>Peta rekomendasi 3 × 3</h2>
+  <p class="lead">Setiap sel: bukaan terpilih, lalu D95 PTV dan waktu penyinarannya. Sel berarsir = PTV tidak muat di dalam otak dengan margin yang dipilih. Klik sel untuk membukanya di atas.</p>
+  <div class="mapgrid" id="grid3"></div>
+  <div class="tools"><button class="btn pri" id="bCsv">Salin hasil semua skenario (CSV)</button><span class="small mut" id="csvMsg"></span></div>
+</div></section>
+
+<style>
+.params{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+fieldset{border:1px solid var(--line);padding:10px 12px 4px;margin:0}
+legend{font:600 15px "Space Grotesk",Inter,sans-serif;padding:0 4px}
+label{display:grid;grid-template-columns:minmax(0,1fr) 92px;gap:8px;align-items:center;font-size:14px;margin-bottom:8px}
+label.wide{grid-template-columns:minmax(0,1fr)}
+input,select{font-size:16px;min-height:40px;padding:4px 8px;border:1px solid var(--line);background:var(--bg);width:100%}
+</style>
+<section class="wrap sec">
+  <h2>Parameter</h2>
+  <p class="lead">Nilai awal adalah asumsi literatur yang umum dipakai, bukan nilai final proposal. Desimal boleh pakai koma. Hasil dihitung ulang otomatis.</p>
+  <form id="form" class="params" onsubmit="return false">
+    <fieldset><legend>Variasi studi</legend>
+      <label class="wide">Jari-jari bukaan (cm)<input id="apertures" value="1; 2; 3; 4,5; 6; 7,5"></label>
+      <label class="wide">Jari-jari GTV (cm)<input id="radii" value="0,5; 1; 1,5"></label>
+      <label class="wide">Kedalaman pusat GTV (cm)<input id="depths" value="3; 4; 5"></label>
+    </fieldset>
+    <fieldset><legend>Geometri</legend>
+      <label>Jari-jari kepala (cm)<input id="Rh" inputmode="decimal" value="8"></label>
+      <label>Tebal kulit (cm)<input id="skin" inputmode="decimal" value="0,5"></label>
+      <label>Tebal tengkorak (cm)<input id="skull" inputmode="decimal" value="0,7"></label>
+      <label>Margin CTV (cm)<input id="ctv" inputmode="decimal" value="1"></label>
+      <label>Margin PTV (cm)<input id="ptv" inputmode="decimal" value="0,3"></label>
+      <label>Jarak kolimator–kulit (cm)<input id="gap" inputmode="decimal" value="2"></label>
+    </fieldset>
+    <fieldset><legend>Sumber &amp; boron</legend>
+      <label>Arus proton (mA)<input id="I" inputmode="decimal" value="1"></label>
+      <label>Fluks epitermal per mA (n/cm²/s)<input id="phiEpi" inputmode="decimal" value="1,2e9"></label>
+      <label>¹⁰B darah / otak (ppm)<input id="bBlood" inputmode="decimal" value="25"></label>
+      <label>Rasio tumor/darah<input id="tn" inputmode="decimal" value="3,5"></label>
+      <label>Rasio kulit/darah<input id="skinRatio" inputmode="decimal" value="1,5"></label>
+    </fieldset>
+    <fieldset><legend>Faktor biologis</legend>
+      <label>CBE tumor<input id="cbeT" inputmode="decimal" value="3,8"></label>
+      <label>CBE otak<input id="cbeN" inputmode="decimal" value="1,35"></label>
+      <label>CBE kulit<input id="cbeS" inputmode="decimal" value="2,5"></label>
+      <label>RBE nitrogen<input id="rbeN" inputmode="decimal" value="3,2"></label>
+      <label>RBE neutron cepat<input id="rbeF" inputmode="decimal" value="3,2"></label>
+      <label>RBE gamma<input id="rbeG" inputmode="decimal" value="1"></label>
+    </fieldset>
+    <fieldset><legend>Kriteria</legend>
+      <label>Target D95 PTV (Gy-eq)<input id="limD95" inputmode="decimal" value="20"></label>
+      <label>Batas puncak otak (Gy-eq)<input id="limBrain" inputmode="decimal" value="12"></label>
+      <label>Batas D2% kulit (Gy-eq)<input id="limSkin" inputmode="decimal" value="15"></label>
+      <label>Batas rerata otak (Gy-eq)<input id="limMean" inputmode="decimal" value="2,5"></label>
+      <label>Waktu maksimum (menit)<input id="tMax" inputmode="decimal" value="60"></label>
+      <label>Ambang kejenuhan (%)<input id="sat" inputmode="decimal" value="5"></label>
+      <label class="wide">Pilihan akhir di antara yang lolos<select id="rule"><option value="protons">Proton paling sedikit (proposal)</option><option value="d95">D95 PTV tertinggi dalam batas organ</option></select></label>
+    </fieldset>
+  </form>
+  <div class="tools"><button class="btn" id="bReset" type="button">Kembalikan nilai awal</button></div>
+</section>
+
+<style>
+.notes{background:var(--zone);border-top:1px solid var(--line);padding:22px 0 36px}
+.notes .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+.notes h3{font-size:18px;margin:0 0 6px}
+.notes p,.notes li{font-size:14.5px}
+.notes ul{padding-left:18px;margin:0}
+.eq{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--bg);border:1px solid var(--line);padding:8px 10px;overflow-x:auto;white-space:pre}
+</style>
+<section class="notes"><div class="wrap">
+  <h2 style="font-size:26px;margin-bottom:12px">Cara kerja model</h2>
+  <div class="cols">
+    <div><h3>Medan radiasi</h3>
+      <div class="eq">a(t) = a + div·(jarak + t)
+φ_th = 1,55·φ_epi·c(a)·(1−0,9e^(−t/1))e^(−t/3,9)
+       ·[1−e^(−a²/2σ²)]·Φ((a−r)/σ)/Φ(a/σ)
+σ(t) = √(1,4² + (0,45t)²)</div>
+      <p>Faktor dalam kurung siku memodelkan berkurangnya neutron termal hasil hamburan pada berkas sempit, sehingga dosis per proton naik lalu jenuh saat bukaan membesar. Neutron cepat dan gamma memakai bentuk serupa dengan lebar sebaran masing-masing.</p></div>
+    <div><h3>Dosis dan preskripsi</h3>
+      <div class="eq">D_bio = CBE·C_B·k_B·φ_th + RBE_N·w_N·k_N·φ_th
+        + RBE_f·D_f + RBE_γ·D_γ
+k_B = 8,66e−14 Gy·cm²/ppm,  k_N = 7,9e−12 Gy·cm²</div>
+      <p>Geometri bersimetri silinder (tumor di sumbu, sel 1 mm). Waktu = min(batas puncak otak, D2% kulit, rerata otak, waktu maksimum). Sebuah bukaan <b>lolos</b> bila D95 PTV pada waktu itu ≥ target. CTV dan PTV diberi boron tumor.</p></div>
+    <div><h3>Batasan</h3>
+      <ul><li>Tanpa transport partikel, data nuklir, spektrum atau hamburan dari dinding kolimator.</li>
+      <li>Tanpa galat statistik; kurva halus tidak menggambarkan galat PHITS.</li>
+      <li>Kalibrasi kualitatif: puncak fluks termal ~1,5 cm, turun ~50% pada 5–6 cm untuk berkas lebar.</li>
+      <li>Gunakan untuk menguji logika kriteria dan rentang parameter sebelum menjalankan PHITS.</li></ul></div>
+  </div>
+</div></section>
+<script>
+// Model semi-analitik dosis BNCT (ilustratif). Simetri silinder: tumor di sumbu berkas.
+const BNCT = (() => {
+  const KB = 8.66e-14;   // Gy cm^2 per ppm 10B per neutron termal
+  const KN = 7.9e-12;    // Gy cm^2 per fraksi massa N per neutron termal
+  const PPS = 6.242e15;  // proton/s per mA
+  const SQ2 = Math.SQRT2;
+  function erf(x){const s=Math.sign(x);x=Math.abs(x);const t=1/(1+0.3275911*x);
+    const y=1-(((((1.061405429*t-1.453152027)*t)+1.421413741)*t-0.284496736)*t+0.254829592)*t*Math.exp(-x*x);return s*y;}
+  const Phi = x => 0.5*(1+erf(x/SQ2));
+
+  const defaults = {
+    Rh: 8.0, skin: 0.5, skull: 0.7, ctv: 1.0, ptv: 0.3, gap: 2.0, div: 0.05,
+    I: 1.0, phiEpi: 1.2e9,
+    bBlood: 25, tn: 3.5, skinRatio: 1.5,
+    cbeT: 3.8, cbeN: 1.35, cbeS: 2.5, rbeN: 3.2, rbeF: 3.2, rbeG: 1.0,
+    wNbrain: 0.022, wNskin: 0.042, wNbone: 0.04,
+    limD95: 20, limBrain: 12, limSkin: 15, limMean: 2.5, tMax: 60, sat: 5,
+    grid: 0.1, rule: 'protons',
+    apertures: [1,2,3,4.5,6,7.5], radii: [0.5,1,1.5], depths: [3,4,5]
+  };
+
+  // laju (per s, per mA) komponen fisis pada titik (kedalaman t di jaringan, jarak radial r)
+  function fields(p, a, t, r){
+    const az = a + p.div*(p.gap + t);                 // jari-jari berkas efektif
+    const c = 1 - 0.3*Math.exp(-a/1.5);               // kehilangan fluks di kolimator sempit
+    const phi0 = p.phiEpi*p.I*c;
+    // termal: build-up lalu atenuasi; sebaran lateral oleh moderasi di jaringan
+    const sT = Math.sqrt(1.4*1.4 + (0.45*t)**2);
+    const gT = (1-Math.exp(-az*az/(2*sT*sT))) * Phi((az-r)/sT)/Phi(az/sT);
+    const fT = (1-0.9*Math.exp(-t/1.0))*Math.exp(-t/3.9);
+    const th = 1.55*phi0*fT*gT;
+    // neutron cepat: tajam, turun cepat
+    const sF = 0.4+0.15*t;
+    const df = phi0*1.6e-13*Math.exp(-t/2.2)*Phi((az-r)/sF);
+    // gamma: insiden + tangkapan H(n,g), sebaran lebar
+    const sG = Math.sqrt(3.0*3.0+(0.6*t)**2);
+    const gG = (1-Math.exp(-az*az/(2*sG*sG))) * Phi((az-r)/sG)/Phi(az/sG);
+    const dg = phi0*(0.4e-13*Math.exp(-t/6)*Phi((az-r)/(sF+0.3)) + 2.2e-13*(1-0.6*Math.exp(-t/1.5))*Math.exp(-t/5.5)*gG);
+    return {th, df, dg};
+  }
+
+  // jenis jaringan: 0 luar,1 kulit,2 tengkorak,3 otak; tumor: 4 GTV,5 CTV,6 PTV
+  function geometry(p, Rg, d){
+    const brainTop = p.skin+p.skull;
+    const rP = Rg+p.ctv+p.ptv;
+    return {brainTop, rP, ok: (d - rP) >= brainTop && (d + rP) <= 2*p.Rh-brainTop};
+  }
+
+  function simulate(p, a, Rg, d){
+    const h = p.grid, Rh=p.Rh, nr=Math.round(Rh/h), nz=Math.round(2*Rh/h);
+    const g = geometry(p, Rg, d);
+    const bN = p.bBlood, bT = p.bBlood*p.tn, bS = p.bBlood*p.skinRatio;
+    const cells = []; // [vol, tissue, comps...]
+    const map = new Float32Array(nr*nz), tis = new Uint8Array(nr*nz);
+    const comp = {B:new Float32Array(nr*nz),N:new Float32Array(nr*nz),F:new Float32Array(nr*nz),G:new Float32Array(nr*nz)};
+    for(let iz=0; iz<nz; iz++){
+      const z=(iz+0.5)*h;
+      for(let ir=0; ir<nr; ir++){
+        const r=(ir+0.5)*h, k=iz*nr+ir;
+        const rho=Math.hypot(r, z-Rh);
+        if(rho>Rh){tis[k]=0;continue;}
+        const zs = Rh-Math.sqrt(Math.max(0,Rh*Rh-r*r));
+        const t = z-zs;
+        let T = rho>Rh-p.skin?1: rho>Rh-p.skin-p.skull?2:3;
+        if(T===3){const dt=Math.hypot(r,z-d);
+          if(dt<=Rg)T=4; else if(dt<=Rg+p.ctv)T=5; else if(dt<=g.rP)T=6;}
+        tis[k]=T;
+        const f=fields(p,a,t,r);
+        let B,N,F=p.rbeF*f.df,G=p.rbeG*f.dg;
+        if(T===1){B=p.cbeS*bS*KB*f.th; N=p.rbeN*p.wNskin*KN*f.th;}
+        else if(T===2){B=p.cbeN*bN*KB*f.th*0.5; N=p.rbeN*p.wNbone*KN*f.th;}
+        else if(T===3){B=p.cbeN*bN*KB*f.th; N=p.rbeN*p.wNbrain*KN*f.th;}
+        else {B=p.cbeT*bT*KB*f.th; N=p.rbeN*p.wNbrain*KN*f.th;}
+        comp.B[k]=B;comp.N[k]=N;comp.F[k]=F;comp.G[k]=G;
+        map[k]=B+N+F+G;
+      }
+    }
+    // statistik per laju (Gy-eq/s)
+    const vol = ir => 2*Math.PI*(ir+0.5)*h*h*h;
+    const sets={gtv:[],ptv:[],brain:[],skin:[],skull:[]};
+    let brainMax=0, vb=0, sb=0;
+    for(let iz=0;iz<nz;iz++)for(let ir=0;ir<nr;ir++){
+      const k=iz*nr+ir,T=tis[k];if(!T)continue;const v=vol(ir),D=map[k];
+      if(T===1)sets.skin.push([D,v]); else if(T===2)sets.skull.push([D,v]);
+      else if(T===3){sets.brain.push([D,v]);brainMax=Math.max(brainMax,D);vb+=v;sb+=D*v;}
+      if(T>=4)sets.ptv.push([D,v]); if(T===4)sets.gtv.push([D,v]);
+    }
+    for(const s in sets)sets[s].sort((x,y)=>x[0]-y[0]);
+    const quant=(arr,frac)=>{ // dosis yang diterima >= frac volume (D95: frac=0.95)
+      const tot=arr.reduce((s,x)=>s+x[1],0);let acc=0;
+      for(const [D,v] of arr){acc+=v;if(acc>=(1-frac)*tot)return D;}return arr.length?arr[arr.length-1][0]:0;};
+    const mean=arr=>{let a=0,b=0;for(const[D,v]of arr){a+=D*v;b+=v;}return b?a/b:0;};
+    const rate={
+      d95ptv:quant(sets.ptv,0.95), d95gtv:quant(sets.gtv,0.95), meanGtv:mean(sets.gtv), meanPtv:mean(sets.ptv),
+      brainMax, brainMean:sb/vb, skin2:quant(sets.skin,0.02), skull2:quant(sets.skull,0.02)
+    };
+    // preskripsi: waktu dibatasi organ normal paling kritis, maksimum tMax
+    const tBrain=p.limBrain/rate.brainMax/60, tSkin=p.limSkin/rate.skin2/60, tMean=p.limMean/rate.brainMean/60;
+    let T=Math.min(tBrain,tSkin,tMean,p.tMax);
+    const limBy = T===p.tMax?'waktu':T===tBrain?'otak puncak':T===tSkin?'kulit':'otak rerata';
+    const s=T*60; const dose={};for(const k in rate)dose[k]=rate[k]*s;
+    // waktu agar D95 PTV = target (dengan arus sama) dan apakah aman
+    const tNeed = p.limD95/rate.d95ptv/60;
+    const pass = g.ok && dose.d95ptv>=p.limD95;
+    return {a,Rg,d,geomOK:g.ok,rate,T,limBy,dose,tNeed,pass,
+      tr: rate.d95ptv/rate.brainMax, protons: tNeed*60*p.I*PPS,
+      grid:{nr,nz,h,map,tis,comp}, sets};
+  }
+
+  // pilih bukaan: lolos target D95 dalam batas organ normal; di antara yg lolos, proton paling sedikit
+  function sweep(p, Rg, d, keepGrid){
+    const res=p.apertures.map(a=>{const r=simulate(p,a,Rg,d);if(!keepGrid){delete r.grid;delete r.sets;}return r;});
+    for(let i=1;i<res.length;i++){const inc=(res[i].rate.d95ptv/res[i-1].rate.d95ptv-1)*100;res[i].inc=inc;res[i].saturated=inc<=p.sat;}
+    const ok=res.filter(r=>r.pass);
+    let best=null; if(ok.length) best = p.rule==='d95'
+      ? ok.reduce((m,r)=>r.dose.d95ptv>m.dose.d95ptv?r:m)
+      : ok.reduce((m,r)=>r.tNeed<m.tNeed?r:m);
+    return {res,best,geomOK:res[0].geomOK};
+  }
+  return {defaults, simulate, sweep, fields, geometry, PPS};
+})();
+
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const num = s => parseFloat(String(s).trim().replace(',', '.'));
+const list = s => String(s).split(/[;\s]+/).map(num).filter(x => isFinite(x) && x > 0);
+const fmt = (x, n = 1) => isFinite(x) ? x.toLocaleString('id-ID', {minimumFractionDigits: n, maximumFractionDigits: n}) : '–';
+const probe = document.createElement('i'); probe.style.display = 'none'; document.body.append(probe);
+const css = v => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
+const D = BNCT.defaults;
+const numIds = ['Rh','skin','skull','ctv','ptv','gap','I','phiEpi','bBlood','tn','skinRatio','cbeT','cbeN','cbeS','rbeN','rbeF','rbeG','limD95','limBrain','limSkin','limMean','tMax','sat'];
+const initVals = {};
+document.querySelectorAll('#form input,#form select').forEach(e => initVals[e.id] = e.value);
+
+let P, sel = {a: 4.5, Rg: 1, d: 4}, cur, sw, all;
+
+function readParams() {
+  const p = {...D};
+  for (const id of numIds) { const v = num($(id).value); if (isFinite(v)) p[id] = v; }
+  p.apertures = list($('apertures').value); p.radii = list($('radii').value); p.depths = list($('depths').value);
+  if (!p.apertures.length) p.apertures = D.apertures;
+  if (!p.radii.length) p.radii = D.radii;
+  if (!p.depths.length) p.depths = D.depths;
+  p.apertures.sort((a, b) => a - b);
+  p.rule = $('rule').value;
+  return p;
+}
+const near = (arr, v) => arr.reduce((m, x) => Math.abs(x - v) < Math.abs(m - v) ? x : m, arr[0]);
+
+function segs() {
+  const mk = (id, arr, key) => {
+    $(id).innerHTML = arr.map(v => `<button type="button" data-v="${v}" aria-pressed="${v === sel[key]}">${fmt(v, v % 1 ? 1 : 0)}</button>`).join('');
+  };
+  mk('segA', P.apertures, 'a'); mk('segR', P.radii, 'Rg'); mk('segD', P.depths, 'd');
+}
+[['segA','a'],['segR','Rg'],['segD','d']].forEach(([id, k]) => $(id).addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; sel[k] = +b.dataset.v; update(false);
+}));
+
+// ---------- peta dosis ----------
+const stops = [[0,0,0,4],[.2,59,15,112],[.4,140,41,129],[.6,222,73,104],[.8,254,159,109],[1,252,253,191]];
+function cmap(x) {
+  x = Math.max(0, Math.min(1, x));
+  for (let i = 1; i < stops.length; i++) if (x <= stops[i][0]) {
+    const [a, ...c0] = stops[i-1], [b, ...c1] = stops[i], f = (x - a) / (b - a);
+    return c0.map((c, j) => Math.round(c + (c1[j] - c) * f));
+  }
+  return stops[5].slice(1);
+}
+let mapGeo;
+function drawMap() {
+  const cv = $('map'), W = cv.clientWidth, H = cv.clientHeight, dpr = devicePixelRatio || 1;
+  cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const {nr, nz, h, map, tis} = cur.grid, s = cur.T * 60, Rh = P.Rh;
+  const top = 0.22 * H, cm = Math.min((W - 30) / (2 * Rh), (H - top - 10) / (2 * Rh)), cx = W / 2;
+  mapGeo = {top, cm, cx};
+  const vmax = P.limD95; // skala dibatasi ke target D95 agar jaringan normal terlihat
+  $('vmax').textContent = '≥ ' + fmt(vmax, 0);
+  const img = new ImageData(2 * nr, nz);
+  for (let iz = 0; iz < nz; iz++) for (let ir = 0; ir < nr; ir++) {
+    const k = iz * nr + ir; if (!tis[k]) continue;
+    const c = cmap(map[k] * s / vmax);
+    for (const x of [nr + ir, nr - 1 - ir]) { const o = (iz * 2 * nr + x) * 4; img.data[o] = c[0]; img.data[o+1] = c[1]; img.data[o+2] = c[2]; img.data[o+3] = 255; }
+  }
+  const off = document.createElement('canvas');
+  off.width = 2 * nr; off.height = nz; off.getContext('2d').putImageData(img, 0, 0);
+  g.imageSmoothingEnabled = true;
+  g.drawImage(off, cx - Rh * cm, top, 2 * Rh * cm, 2 * Rh * cm);
+  const X = r => cx + r * cm, Y = z => top + z * cm;
+  // lapisan kepala
+  g.lineWidth = 1; g.strokeStyle = '#ffffff99';
+  for (const rr of [Rh, Rh - P.skin, Rh - P.skin - P.skull]) { g.beginPath(); g.arc(cx, Y(Rh), rr * cm, 0, 7); g.stroke(); }
+  // kontur target
+  const tg = [[cur.Rg, '#111418', []], [cur.Rg + P.ctv, '#111418', [5, 4]], [cur.Rg + P.ctv + P.ptv, '#1240e0', [2, 3]]];
+  for (const [rr, col, dash] of tg) { g.setLineDash(dash); g.strokeStyle = col; g.lineWidth = 1.6; g.beginPath(); g.arc(cx, Y(cur.d), rr * cm, 0, 7); g.stroke(); }
+  g.setLineDash([]);
+  // kolimator
+  const fg = css('--ink'), mut = css('--mut');
+  const cy = Y(-P.gap), half = Math.min(W / 2 - 4, (Rh + 2) * cm), ap = cur.a * cm, th = Math.max(14, 0.9 * cm);
+  g.fillStyle = mut;
+  g.fillRect(cx - half, cy - th, half - ap, th); g.fillRect(cx + ap, cy - th, half - ap, th);
+  g.strokeStyle = css('--s1'); g.setLineDash([4, 4]); g.lineWidth = 1.2;
+  const az = cur.a + P.div * (P.gap + 2 * Rh);
+  for (const sgn of [-1, 1]) { g.beginPath(); g.moveTo(cx + sgn * ap, cy); g.lineTo(X(sgn * az), Y(2 * Rh)); g.stroke(); }
+  g.setLineDash([]);
+  // label di tempat
+  g.font = '12.5px Inter,sans-serif'; g.fillStyle = fg; g.textAlign = 'left';
+  g.fillText(`Kolimator, bukaan r = ${fmt(cur.a)} cm`, cx - half, cy - th - 6);
+  g.fillText('Neutron ↓', cx + ap + 6, cy + 16);
+  g.fillStyle = '#fff'; g.textAlign = 'center';
+  const ly = Y(cur.d) - (cur.Rg + P.ctv + P.ptv) * cm - 6;
+  g.fillText('GTV · CTV · PTV', cx, Math.max(ly, Y(P.skin + P.skull) + 14));
+  // skala 1 cm
+  g.fillStyle = fg; g.fillRect(W - 14 - cm, H - 14, cm, 2); g.textAlign = 'right'; g.fillText('1 cm', W - 14, H - 20);
+}
+const tisName = ['', 'Kulit', 'Tengkorak', 'Otak', 'GTV', 'CTV', 'PTV'];
+$('map').addEventListener('mousemove', e => {
+  if (!cur || !mapGeo) return;
+  const rc = e.currentTarget.getBoundingClientRect(), x = e.clientX - rc.left, y = e.clientY - rc.top;
+  const r = Math.abs(x - mapGeo.cx) / mapGeo.cm, z = (y - mapGeo.top) / mapGeo.cm;
+  const {nr, nz, h, map, tis, comp} = cur.grid, ir = Math.floor(r / h), iz = Math.floor(z / h), tip = $('tip');
+  if (ir < 0 || ir >= nr || iz < 0 || iz >= nz || !tis[iz * nr + ir]) { tip.style.display = 'none'; return; }
+  const k = iz * nr + ir, s = cur.T * 60;
+  tip.innerHTML = `<b>${tisName[tis[k]]}</b> · r ${fmt(r)} cm, z ${fmt(z)} cm<br>Total <b>${fmt(map[k] * s)}</b> Gy-eq<br>B ${fmt(comp.B[k] * s)} · N ${fmt(comp.N[k] * s)} · cepat ${fmt(comp.F[k] * s)} · γ ${fmt(comp.G[k] * s)}`;
+  tip.style.display = 'block';
+  tip.style.left = Math.min(x + 12, rc.width - tip.offsetWidth - 4) + 'px'; tip.style.top = (y + 12) + 'px';
+});
+$('map').addEventListener('mouseleave', () => $('tip').style.display = 'none');
+
+// ---------- grafik SVG ----------
+function frame(svg, xr, yr, xl, noX) {
+  const W = svg.clientWidth, H = svg.clientHeight, m = {l: 44, r: 12, t: 10, b: 34};
+  const sx = x => m.l + (x - xr[0]) / (xr[1] - xr[0]) * (W - m.l - m.r);
+  const sy = y => H - m.b - (y - yr[0]) / (yr[1] - yr[0]) * (H - m.t - m.b);
+  const ticks = (a, b, n) => { const st = niceStep((b - a) / n); const o = []; for (let v = Math.ceil(a / st) * st; v <= b + 1e-9; v += st) o.push(+v.toFixed(6)); return o; };
+  let s = '';
+  for (const v of ticks(yr[0], yr[1], 5)) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${sy(v) + 4}" text-anchor="end" font-size="12" fill="var(--mut)">${fmt(v, v % 1 ? 1 : 0)}</text>`;
+  if (!noX) for (const v of ticks(xr[0], xr[1], 6)) s += `<text x="${sx(v)}" y="${H - m.b + 16}" text-anchor="middle" font-size="12" fill="var(--mut)">${fmt(v, v % 1 ? 1 : 0)}</text>`;
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}" stroke="var(--mut)"/>`;
+  s += `<text x="${(m.l + W - m.r) / 2}" y="${H - 4}" text-anchor="middle" font-size="12" fill="var(--mut)">${xl}</text>`;
+  return {W, H, m, sx, sy, s};
+}
+function niceStep(x) { const p = 10 ** Math.floor(Math.log10(x)), f = x / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
+const path = (pts, f) => pts.map((p, i) => (i ? 'L' : 'M') + f.sx(p[0]).toFixed(1) + ' ' + f.sy(p[1]).toFixed(1)).join('');
+function hoverLines(svg, f, xs, series, fmtRow) {
+  const tip = svg.parentElement.querySelector('.ctip');
+  svg.onmousemove = e => {
+    const rc = svg.getBoundingClientRect(), x = e.clientX - rc.left;
+    let i = 0, best = 1e9; xs.forEach((v, j) => { const d = Math.abs(f.sx(v) - x); if (d < best) { best = d; i = j; } });
+    let cross = svg.querySelector('.cross'); if (!cross) { svg.insertAdjacentHTML('beforeend', '<line class="cross" stroke="var(--mut)" stroke-dasharray="3 3"/>'); cross = svg.querySelector('.cross'); }
+    cross.setAttribute('x1', f.sx(xs[i])); cross.setAttribute('x2', f.sx(xs[i])); cross.setAttribute('y1', f.m.t); cross.setAttribute('y2', f.H - f.m.b);
+    tip.innerHTML = fmtRow(i); tip.style.display = 'block';
+    const pr = svg.parentElement.getBoundingClientRect(), ox = rc.left - pr.left, oy = rc.top - pr.top;
+    const left = ox + f.sx(xs[i]) + 10;
+    tip.style.left = Math.max(0, Math.min(left, ox + rc.width - tip.offsetWidth)) + 'px'; tip.style.top = (oy + 8) + 'px';
+  };
+  svg.onmouseleave = () => { tip.style.display = 'none'; const c = svg.querySelector('.cross'); if (c) c.remove(); };
+}
+
+function drawDepth() {
+  const svg = $('cDepth'), {nr, nz, h, comp, tis} = cur.grid, s = cur.T * 60;
+  const xs = [], rows = [];
+  for (let iz = 0; iz < nz; iz++) { const k = iz * nr; if (!tis[k]) continue; const z = (iz + .5) * h;
+    xs.push(z); rows.push([comp.B[k] * s, comp.N[k] * s, comp.F[k] * s, comp.G[k] * s]); }
+  const tot = rows.map(r => r[0] + r[1] + r[2] + r[3]);
+  const f = frame(svg, [0, 2 * P.Rh], [0, Math.max(...tot) * 1.08], 'Kedalaman dari kulit (cm)');
+  const pr = cur.Rg + P.ctv + P.ptv;
+  let o = `<rect x="${f.sx(Math.max(0, cur.d - pr))}" y="${f.m.t}" width="${f.sx(cur.d + pr) - f.sx(Math.max(0, cur.d - pr))}" height="${f.H - f.m.t - f.m.b}" fill="var(--zone)"/>` + f.s;
+  const cols = ['--s1', '--s2', '--s3', '--s4'];
+  cols.forEach((c, j) => o += `<path d="${path(xs.map((x, i) => [x, rows[i][j]]), f)}" fill="none" stroke="var(${c})" stroke-width="2"/>`);
+  o += `<path d="${path(xs.map((x, i) => [x, tot[i]]), f)}" fill="none" stroke="var(--ink)" stroke-width="2"/>`;
+  svg.innerHTML = o;
+  hoverLines(svg, f, xs, null, i => `z = ${fmt(xs[i])} cm · ${tisName[tis[Math.floor(xs[i] / h) * nr]]}<br>Total <b>${fmt(tot[i])}</b> Gy-eq<br>Boron ${fmt(rows[i][0])} · N ${fmt(rows[i][1])}<br>Cepat ${fmt(rows[i][2])} · γ ${fmt(rows[i][3])}`);
+}
+
+function dvh(arr, s, xs) {
+  const tot = arr.reduce((a, x) => a + x[1], 0); let i = 0, acc = tot;
+  return xs.map(x => { while (i < arr.length && arr[i][0] * s < x) { acc -= arr[i][1]; i++; } return 100 * acc / tot; });
+}
+function drawDvh() {
+  const svg = $('cDvh'), s = cur.T * 60, S = cur.sets;
+  const brainN = S.brain; // otak di luar CTV/PTV
+  let mx = 0; for (const k of ['gtv', 'ptv', 'brain', 'skin']) if (S[k].length) mx = Math.max(mx, S[k][S[k].length - 1][0] * s);
+  const xs = Array.from({length: 121}, (_, i) => i * mx * 1.02 / 120);
+  const ser = [['gtv', '--s1'], ['ptv', '--s5'], ['brain', '--s2'], ['skin', '--s3']].map(([k, c]) => [k, c, dvh(S[k], s, xs)]);
+  const f = frame(svg, [0, xs[120]], [0, 100], 'Dosis (Gy-eq)');
+  let o = f.s + `<line x1="${f.sx(P.limD95)}" x2="${f.sx(P.limD95)}" y1="${f.m.t}" y2="${f.H - f.m.b}" stroke="var(--mut)" stroke-dasharray="4 4"/><text x="${f.sx(P.limD95) + 4}" y="${f.m.t + 12}" font-size="12" fill="var(--mut)">target</text>`;
+  for (const [k, c, ys] of ser) o += `<path d="${path(xs.map((x, i) => [x, ys[i]]), f)}" fill="none" stroke="var(${c})" stroke-width="2"/>`;
+  svg.innerHTML = o;
+  hoverLines(svg, f, xs, null, i => `≥ ${fmt(xs[i])} Gy-eq<br>GTV ${fmt(ser[0][2][i], 0)}% · PTV ${fmt(ser[1][2][i], 0)}%<br>Otak ${fmt(ser[2][2][i], 0)}% · Kulit ${fmt(ser[3][2][i], 0)}%`);
+}
+
+function drawBars(svg, vals, color, line, unit) {
+  const n = vals.length, ymax = Math.max(line || 0, ...vals.map(v => isFinite(v) ? v : 0)) * 1.12 || 1;
+  const W = svg.clientWidth, H = svg.clientHeight;
+  const f = frame(svg, [0, n], [0, ymax], 'Jari-jari bukaan (cm)', true);
+  let o = f.s;
+  const bw = (f.sx(1) - f.sx(0)) * 0.6;
+  vals.forEach((v, i) => {
+    const r = sw.res[i], xc = f.sx(i + .5), isBest = sw.best && sw.best.a === r.a;
+    o += `<text x="${xc}" y="${f.H - f.m.b + 16}" text-anchor="middle" font-size="12" fill="var(--mut)">${fmt(r.a, r.a % 1 ? 1 : 0)}</text>`;
+    if (!isFinite(v)) return;
+    const y = f.sy(Math.min(v, ymax)), hh = f.sy(0) - y;
+    o += `<path d="M${xc - bw / 2} ${f.sy(0)}V${y + 4}q0 -4 4 -4h${bw - 8}q4 0 4 4V${f.sy(0)}Z" fill="var(${isBest ? '--s5' : color})"><title>r = ${fmt(r.a)} cm: ${fmt(v)} ${unit}${r.pass ? ' (lolos)' : ''}</title></path>`;
+    o += `<text x="${xc}" y="${y - 5}" text-anchor="middle" font-size="12" fill="var(--ink)">${fmt(v, 0)}</text>`;
+  });
+  if (line) o += `<line x1="${f.m.l}" x2="${f.W - f.m.r}" y1="${f.sy(line)}" y2="${f.sy(line)}" stroke="var(--ink)" stroke-dasharray="5 4"/>`;
+  svg.innerHTML = o;
+}
+
+function drawSweep() {
+  const tumor = `GTV r = ${fmt(sel.Rg)} cm, kedalaman ${fmt(sel.d)} cm`;
+  $('sweepTitle').textContent = `Sapuan bukaan: ${tumor}`;
+  const b = sw.best;
+  $('sweepLead').textContent = !sw.geomOK ? 'PTV tidak muat di dalam otak dengan margin ini, sehingga semua bukaan ditandai tidak memenuhi syarat geometri.'
+    : b ? `Bukaan terpilih r = ${fmt(b.a)} cm (batang merah muda). ${P.rule === 'protons' ? 'Kriteria akhir: proton paling sedikit untuk mencapai target.' : 'Kriteria akhir: D95 PTV tertinggi dalam batas organ.'}`
+    : 'Tidak ada bukaan yang mencapai target D95 dalam batas organ normal dan waktu.';
+  drawBars($('cD95'), sw.res.map(r => r.dose.d95ptv), '--s1', P.limD95, 'Gy-eq');
+  drawBars($('cTime'), sw.res.map(r => r.tNeed), '--s1', P.tMax, 'menit');
+  const hd = ['Bukaan (cm)', 'Waktu (min)', 'Pembatas', 'D95 PTV', 'Puncak otak', 'Rerata otak', 'D2% kulit', 'Rasio terapeutik', 'Kenaikan D95/proton', 'Lolos'];
+  $('tSweep').innerHTML = `<thead><tr>${hd.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>` + sw.res.map(r => `<tr class="${sw.best && sw.best.a === r.a ? 'best' : ''}"><td>${fmt(r.a)}</td><td>${fmt(r.T)}</td><td>${r.limBy}</td><td>${fmt(r.dose.d95ptv)}</td><td>${fmt(r.dose.brainMax)}</td><td>${fmt(r.dose.brainMean, 2)}</td><td>${fmt(r.dose.skin2)}</td><td>${fmt(r.tr, 2)}</td><td>${r.inc === undefined ? '–' : fmt(r.inc, 0) + '%' + (r.saturated ? ' · jenuh' : '')}</td><td class="${r.pass ? 'yes' : 'no'}">${!r.geomOK ? 'geometri' : r.pass ? 'ya' : 'tidak'}</td></tr>`).join('') + '</tbody>';
+}
+
+function drawGrid() {
+  let o = '<div></div>' + P.depths.map(d => `<div class="hd">kedalaman ${fmt(d)} cm</div>`).join('');
+  for (const Rg of P.radii) {
+    o += `<div class="rh">GTV r ${fmt(Rg)}</div>`;
+    for (const d of P.depths) {
+      const c = all.find(x => x.Rg === Rg && x.d === d), b = c.sw.best, isSel = Rg === sel.Rg && d === sel.d;
+      const cls = !c.sw.geomOK ? 'geom' : b ? 'pick' : 'none';
+      const body = !c.sw.geomOK ? '<b>–</b><span>PTV keluar otak</span>' : b ? `<b>r ${fmt(b.a)}</b><span>D95 ${fmt(b.dose.d95ptv)} Gy-eq · ${fmt(b.T, 0)} min</span>` : '<b>tidak ada</b><span>tidak ada bukaan lolos</span>';
+      o += `<button type="button" class="cell ${cls} ${isSel ? 'sel' : ''}" data-r="${Rg}" data-d="${d}">${body}</button>`;
+    }
+  }
+  $('grid3').style.gridTemplateColumns = `auto repeat(${P.depths.length},minmax(0,1fr))`;
+  $('grid3').innerHTML = o;
+}
+$('grid3').addEventListener('click', e => {
+  const b = e.target.closest('.cell'); if (!b) return;
+  sel.Rg = +b.dataset.r; sel.d = +b.dataset.d;
+  const c = all.find(x => x.Rg === sel.Rg && x.d === sel.d); if (c.sw.best) sel.a = c.sw.best.a;
+  update(false); window.scrollTo({top: 0, behavior: 'smooth'});
+});
+
+function drawTop() {
+  const r = cur, ok = r.pass;
+  const v = $('verdict'); v.className = 'verdict' + (ok ? '' : ' no');
+  v.innerHTML = !r.geomOK ? '<b>Tidak memenuhi syarat geometri:</b> PTV melewati batas otak dengan margin saat ini.'
+    : ok ? `<b>Lolos.</b> D95 PTV ${fmt(r.dose.d95ptv)} Gy-eq ≥ target ${fmt(P.limD95)} Gy-eq.`
+    : `<b>Tidak lolos.</b> D95 PTV hanya ${fmt(r.dose.d95ptv)} Gy-eq saat ${r.limBy} mencapai batas.`;
+  const k = [
+    ['D95 PTV', fmt(r.dose.d95ptv), 'Gy-eq', r.dose.d95ptv < P.limD95],
+    ['D95 GTV', fmt(r.dose.d95gtv), 'Gy-eq'],
+    ['Waktu', fmt(r.T), `menit · dibatasi ${r.limBy}`],
+    ['Puncak otak', fmt(r.dose.brainMax), `/ ${fmt(P.limBrain)} Gy-eq`],
+    ['Rerata otak', fmt(r.dose.brainMean, 2), `/ ${fmt(P.limMean)} Gy-eq`],
+    ['D2% kulit', fmt(r.dose.skin2), `/ ${fmt(P.limSkin)} Gy-eq`],
+    ['D2% tengkorak', fmt(r.dose.skull2), 'Gy-eq'],
+    ['Rasio terapeutik', fmt(r.tr, 2), 'D95 PTV / puncak otak'],
+    ['Proton ke target', (r.protons / 1e18).toLocaleString('id-ID', {maximumFractionDigits: 2}), '× 10¹⁸ proton']
+  ];
+  $('kpis').innerHTML = k.map(([a, b, c, over]) => `<div class="${over ? 'over' : ''}"><span>${a}</span><strong>${b}</strong> <em>${c}</em></div>`).join('');
+  $('presc').textContent = `Preskripsi: arus ${fmt(P.I)} mA. Waktu berhenti saat organ normal pertama mencapai batas atau setelah ${fmt(P.tMax, 0)} menit. Arahkan kursor ke peta untuk melihat dosis per komponen.`;
+}
+
+let csv = '';
+function update(full = true) {
+  if (full) {
+    P = readParams();
+    all = []; for (const Rg of P.radii) for (const d of P.depths) all.push({Rg, d, sw: BNCT.sweep(P, Rg, d, false)});
+    csv = 'jari_bukaan_cm,jari_GTV_cm,kedalaman_cm,geometri_ok,waktu_min,pembatas,D95_PTV,D95_GTV,puncak_otak,rerata_otak,D2_kulit,D2_tengkorak,rasio_terapeutik,waktu_ke_target_min,lolos,terpilih\n' +
+      all.flatMap(c => c.sw.res.map(r => [r.a, r.Rg, r.d, r.geomOK, r.T.toFixed(2), r.limBy, r.dose.d95ptv.toFixed(2), r.dose.d95gtv.toFixed(2), r.dose.brainMax.toFixed(2), r.dose.brainMean.toFixed(3), r.dose.skin2.toFixed(2), r.dose.skull2.toFixed(2), r.tr.toFixed(3), r.tNeed.toFixed(2), r.pass, !!(c.sw.best && c.sw.best.a === r.a)].join(','))).join('\n');
+  }
+  sel.a = near(P.apertures, sel.a); sel.Rg = near(P.radii, sel.Rg); sel.d = near(P.depths, sel.d);
+  segs();
+  sw = BNCT.sweep(P, sel.Rg, sel.d, true);
+  cur = sw.res.find(r => r.a === sel.a);
+  drawTop(); drawMap(); drawDepth(); drawDvh(); drawSweep(); drawGrid();
+}
+
+let tm; $('form').addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => update(true), 200); });
+$('form').addEventListener('change', () => { clearTimeout(tm); update(true); });
+$('bReset').addEventListener('click', () => { for (const id in initVals) $(id).value = initVals[id]; update(true); });
+$('bCsv').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(csv); $('csvMsg').textContent = `${csv.split('\n').length - 1} baris disalin.`; }
+  catch { $('csvMsg').textContent = 'Penyalinan ditolak peramban.'; }
+});
+let rt; const ro = new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => cur && (drawMap(), drawDepth(), drawDvh(), drawSweep()), 80); });
+ro.observe($('map')); ro.observe($('cDepth'));
+update(true);
+}
+
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
