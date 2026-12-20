@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulasi Ray-Tracing Tomografi Laser Penyama Indeks Bias</title>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--ink:#1d1d1b;--muted:#66655f;--line:#dcdad3;--accent:#1f6fd1;--good:#2e8b57;--bad:#c0392b}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:1180px;margin:0 auto;padding:16px}
+h1{font-size:1.35rem;margin:.2rem 0 .3rem}
+h2{font-size:1rem;margin:0 0 .5rem}
+p{margin:.3rem 0}
+.muted{color:var(--muted);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
+.ctrls{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 18px}
+.ctrl label{display:flex;justify-content:space-between;font-size:.88rem}
+.ctrl label b{font-variant-numeric:tabular-nums;font-weight:600}
+.ctrl input[type=range]{width:100%}
+select{width:100%;padding:4px;font:inherit;font-size:.9rem}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+button{font:inherit;font-size:.88rem;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:#fff;cursor:pointer}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.grid .card{margin:0}
+canvas{width:100%;display:block;border-radius:6px}
+canvas.px{image-rendering:pixelated;background:#000;aspect-ratio:1/1}
+canvas.sino{image-rendering:pixelated;background:#000;aspect-ratio:4/3}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;font-variant-numeric:tabular-nums}
+th{font-weight:600}
+.verdict{font-weight:600;margin-top:8px}
+.ok{color:var(--good)}.no{color:var(--bad)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.82rem;color:var(--muted);margin-top:6px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-2px;margin-right:4px}
+#status{font-size:.88rem;color:var(--muted);margin-left:8px}
+details summary{cursor:pointer;font-weight:600}
+</style>
+</head>
+<body>
+<main>
+<h1>Simulasi ray-tracing: celah pada phantom epoksi berputar</h1>
+<p class="muted">Model 2D dari proposal PDP: blok epoksi persegi (60 × 60 mm), silinder epoksi berputar (Ø 40 mm) dengan objek berpewarna, dan celah di antaranya. Setiap berkas dilacak dengan hukum Snell, rugi Fresnel, dan atenuasi Beer–Lambert. Sinogram yang terdistorsi kemudian direkonstruksi dengan FBP dan dibandingkan dengan rekonstruksi ideal (berkas lurus).</p>
+
+<div class="card">
+  <h2>Parameter</h2>
+  <div class="presets">
+    <span class="muted" style="align-self:center">Preset:</span>
+    <button data-preset="udara">Celah udara 0,5 mm</button>
+    <button data-preset="minyak">Minyak mineral (n 1,47)</button>
+    <button data-preset="selisih">Cairan n 1,545</button>
+    <button data-preset="usulan">Desain usulan (n cocok, 0,3 mm)</button>
+    <button data-preset="padat">Tanpa celah</button>
+  </div>
+  <div class="ctrls" id="ctrls"></div>
+  <div style="margin-top:10px"><button class="primary" id="run">Jalankan simulasi</button><span id="status"></span></div>
+</div>
+
+<div class="grid">
+  <div class="card">
+    <h2>Geometri dan lintasan berkas</h2>
+    <canvas id="geo"></canvas>
+    <div class="ctrl" style="margin-top:6px"><label>Sudut objek untuk tampilan <b id="viewv">0°</b></label><input type="range" id="view" min="0" max="180" step="1" value="0"></div>
+    <div class="legend"><span><i class="sw" style="background:#2e8b57"></i>berkas masuk apertur</span><span><i class="sw" style="background:#c0392b"></i>berkas meleset / hilang</span><span><i class="sw" style="background:#f0a04b"></i>celah (n berbeda)</span></div>
+  </div>
+  <div class="card">
+    <h2>Defleksi berkas di detektor (phantom tanpa objek)</h2>
+    <canvas id="defl"></canvas>
+    <p class="muted">Pita hijau = ± setengah langkah lateral (target). Garis putus = ± setengah apertur detektor: di luar garis ini berkas tidak terukur. Titik merah di sumbu = berkas hilang (pantul total atau keluar sisi).</p>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Hasil</h2>
+  <table id="metrics"><tr><td class="muted">Tekan "Jalankan simulasi".</td></tr></table>
+  <div class="verdict" id="verdict"></div>
+</div>
+
+<div class="grid">
+  <div class="card"><h2>Sinogram terukur p = −ln(I/I₀)</h2><canvas id="sino" class="sino"></canvas><p class="muted">Horizontal: posisi lateral s. Vertikal: sudut 0–180°.</p></div>
+  <div class="card"><h2>Rekonstruksi dengan refraksi</h2><canvas id="rec" class="px"></canvas></div>
+  <div class="card"><h2>Rekonstruksi ideal (berkas lurus)</h2><canvas id="ideal" class="px"></canvas></div>
+  <div class="card"><h2>Phantom acuan (kontras μ)</h2><canvas id="truth" class="px"></canvas><p class="muted">Skala abu-abu sama untuk ketiga citra: hitam = 0, putih = 1,2 × kontras μ objek terkuat.</p></div>
+</div>
+
+<div class="card">
+  <details>
+    <summary>Asumsi model</summary>
+    <ul class="muted">
+      <li>Optika sinar 2D pada satu irisan; tanpa difraksi, hamburan, maupun birefringence.</li>
+      <li>Berkas dimodelkan sebagai 5 sub-berkas paralel yang seragam selebar "lebar berkas". Laser dan fotodiode terkopel: apertur selalu berpusat pada posisi lateral s.</li>
+      <li>Rugi Fresnel dihitung untuk cahaya tak terpolarisasi. Cahaya pantulan parsial tidak dilacak; pantulan total dilacak sampai keluar.</li>
+      <li>Normalisasi "blanko": I₀(s) diambil dari pemindaian phantom tanpa objek, sehingga efek celah yang simetris ikut terkoreksi sebagian. Normalisasi "udara": I₀ dari laser tanpa phantom.</li>
+      <li>HD95, MSD, dan Dice dihitung dari ambang 0,5 × kontras objek terlemah, dibandingkan terhadap geometri rancangan.</li>
+    </ul>
+  </details>
+</div>
+</main>
+
+<script>
+"use strict";
+const L = 60, H = L / 2, R1 = 20, EPS = 1e-7, M = 5;
+const $ = id => document.getElementById(id);
+
+// ---------- controls ----------
+const SPEC = [
+  ["ng", "n cairan celah", 1.0, 1.7, 0.001, 1.0, 3],
+  ["d", "Tebal celah (mm)", 0, 2, 0.05, 0.5, 2],
+  ["nb", "n blok luar", 1.5, 1.6, 0.001, 1.55, 3],
+  ["nc", "n silinder dalam", 1.5, 1.6, 0.001, 1.55, 3],
+  ["dno", "Δn objek berwarna", -0.01, 0.01, 0.0005, 0, 4],
+  ["muo", "μ objek (1/mm)", 0.02, 0.5, 0.01, 0.15, 2],
+  ["muc", "μ resin bening (1/mm)", 0, 0.02, 0.001, 0.002, 3],
+  ["w", "Lebar berkas (mm)", 0.2, 2, 0.1, 0.8, 1],
+  ["a", "Apertur detektor (mm)", 0.5, 10, 0.1, 2, 1],
+  ["D", "Jarak detektor dari blok (mm)", 5, 100, 1, 30, 0],
+  ["noise", "Derau detektor (%)", 0, 2, 0.1, 0.2, 1]
+];
+const SELECTS = [
+  ["phantom", "Phantom", [["bintang", "Bintang"], ["batang", "Tiga batang + pin"], ["bintangpin", "Bintang + pin"]], "bintang"],
+  ["Ns", "Posisi lateral", [["51", "51 (langkah 0,8 mm)"], ["101", "101 (langkah 0,4 mm)"], ["161", "161 (langkah 0,25 mm)"]], "101"],
+  ["Nt", "Jumlah sudut (0–180°)", [["45", "45"], ["90", "90"], ["180", "180"]], "90"],
+  ["norm", "Normalisasi I₀", [["blanko", "Pemindaian blanko"], ["udara", "Udara (tanpa phantom)"]], "blanko"],
+  ["filt", "Filter FBP", [["shepp", "Shepp–Logan"], ["ramlak", "Ram-Lak"]], "shepp"]
+];
+const DIG = {};
+function buildControls() {
+  const box = $("ctrls");
+  for (const [id, lab, mn, mx, st, def, dig] of SPEC) {
+    DIG[id] = dig;
+    const div = document.createElement("div"); div.className = "ctrl";
+    div.innerHTML = `<label for="${id}">${lab} <b id="${id}v"></b></label><input type="range" id="${id}" min="${mn}" max="${mx}" step="${st}" value="${def}">`;
+    box.appendChild(div);
+  }
+  for (const [id, lab, opts, def] of SELECTS) {
+    const div = document.createElement("div"); div.className = "ctrl";
+    div.innerHTML = `<label for="${id}">${lab}</label><select id="${id}">${opts.map(([v, t]) => `<option value="${v}"${v === def ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+    box.appendChild(div);
+  }
+}
+function fmt(x, d) { return Number(x).toFixed(d).replace(".", ","); }
+function showVals() {
+  for (const [id] of SPEC) $(id + "v").textContent = fmt($(id).value, DIG[id]);
+  $("viewv").textContent = $("view").value + "°";
+}
+function readP() {
+  const g = id => +$(id).value;
+  return { ng: g("ng"), d: g("d"), nb: g("nb"), nc: g("nc"), dno: g("dno"), muo: g("muo"), muc: g("muc"),
+    w: g("w"), a: g("a"), D: g("D"), noise: g("noise") / 100, phantom: $("phantom").value,
+    Ns: g("Ns"), Nt: g("Nt"), norm: $("norm").value, filt: $("filt").value, view: g("view") * Math.PI / 180 };
+}
+const PRESETS = {
+  udara: { ng: 1.0, d: 0.5 }, minyak: { ng: 1.47, d: 0.5 }, selisih: { ng: 1.545, d: 0.5 },
+  usulan: { ng: 1.55, d: 0.3 }, padat: { d: 0 }
+};
+
+// ---------- phantoms (object frame, mm) ----------
+function circlePoly(cx, cy, r, n = 40) { const p = []; for (let i = 0; i < n; i++) { const a = 2 * Math.PI * i / n; p.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return p; }
+function starPoly(Ro, Ri, k = 5) { const p = []; for (let i = 0; i < 2 * k; i++) { const a = Math.PI / 2 + Math.PI * i / k, r = i % 2 ? Ri : Ro; p.push([r * Math.cos(a), r * Math.sin(a)]); } return p; }
+function obj(pts, frac) { let cx = 0, cy = 0; for (const [x, y] of pts) { cx += x; cy += y; } cx /= pts.length; cy /= pts.length; let br = 0; for (const [x, y] of pts) br = Math.max(br, Math.hypot(x - cx, y - cy)); return { pts, cx, cy, br: br + 1e-6, frac }; }
+const PHANTOMS = {
+  bintang: [obj(starPoly(11, 5), 1)],
+  batang: [obj(circlePoly(-7, 6, 4), 1), obj(circlePoly(7, 6, 3), 0.6), obj(circlePoly(0, -8, 2.5), 0.3), obj(circlePoly(12, -10, 0.8, 16), 1)],
+  bintangpin: [obj(starPoly(11, 5), 1), obj(circlePoly(0, 15.5, 1, 20), 1)]
+};
+
+// ---------- scene ----------
+const AIR = { n: 1, mu: 0 };
+function makeScene(P, th, withObj) {
+  const c = Math.cos(th), s = Math.sin(th), polys = [];
+  if (withObj) for (const o of PHANTOMS[P.phantom]) {
+    polys.push({ pts: o.pts.map(([x, y]) => [c * x - s * y, s * x + c * y]), cx: c * o.cx - s * o.cy, cy: s * o.cx + c * o.cy, br: o.br,
+      m: { n: P.nc + P.dno, mu: P.muc + o.frac * (P.muo - P.muc) } });
+  }
+  return { R2: R1 + P.d, gap: P.d > 1e-6, polys, mB: { n: P.nb, mu: P.muc }, mG: { n: P.ng, mu: 0 }, mC: { n: P.nc, mu: P.muc } };
+}
+function pip(pts, x, y) { let ins = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1]; if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) ins = !ins; } return ins; }
+function mediumAt(sc, x, y) {
+  if (Math.abs(x) > H || Math.abs(y) > H) return AIR;
+  const r2 = x * x + y * y;
+  if (r2 > sc.R2 * sc.R2) return sc.mB;
+  if (r2 > R1 * R1) return sc.mG;
+  for (const q of sc.polys) { const dx = x - q.cx, dy = y - q.cy; if (dx * dx + dy * dy <= q.br * q.br && pip(q.pts, x, y)) return q.m; }
+  return sc.mC;
+}
+let HT, HNX, HNY;
+function nextHit(sc, px, py, dx, dy) {
+  let best = Infinity, nx = 0, ny = 0, t;
+  if (dx !== 0) {
+    t = (-H - px) / dx; if (t > EPS && t < best && Math.abs(py + dy * t) <= H) { best = t; nx = 1; ny = 0; }
+    t = (H - px) / dx; if (t > EPS && t < best && Math.abs(py + dy * t) <= H) { best = t; nx = 1; ny = 0; }
+  }
+  if (dy !== 0) {
+    t = (-H - py) / dy; if (t > EPS && t < best && Math.abs(px + dx * t) <= H) { best = t; nx = 0; ny = 1; }
+    t = (H - py) / dy; if (t > EPS && t < best && Math.abs(px + dx * t) <= H) { best = t; nx = 0; ny = 1; }
+  }
+  const b = px * dx + py * dy, pp = px * px + py * py;
+  for (let k = 0; k < (sc.gap ? 2 : 1); k++) {
+    const R = k ? sc.R2 : R1, disc = b * b - (pp - R * R);
+    if (disc <= 0) continue;
+    const sq = Math.sqrt(disc); let t1 = -b - sq; if (t1 <= EPS) t1 = -b + sq;
+    if (t1 > EPS && t1 < best) { best = t1; nx = (px + dx * t1) / R; ny = (py + dy * t1) / R; }
+  }
+  for (const q of sc.polys) {
+    const wx = q.cx - px, wy = q.cy - py, tc = wx * dx + wy * dy;
+    if (wx * wx + wy * wy - tc * tc > q.br * q.br || tc + q.br < 0) continue;
+    const pts = q.pts;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const ax = pts[j][0], ay = pts[j][1], ex = pts[i][0] - ax, ey = pts[i][1] - ay;
+      const den = dx * ey - dy * ex; if (Math.abs(den) < 1e-14) continue;
+      const vx = ax - px, vy = ay - py, tt = (vx * ey - vy * ex) / den;
+      if (tt <= EPS || tt >= best) continue;
+      const u = (vx * dy - vy * dx) / den; if (u < 0 || u > 1) continue;
+      best = tt; const ln = Math.hypot(ex, ey); nx = -ey / ln; ny = ex / ln;
+    }
+  }
+  HT = best; HNX = nx; HNY = ny;
+}
+let TR_OK, TR_T, TR_Y;
+function trace(sc, y0, refract, xd, rec) {
+  let px = -H - 2, py = y0, dx = 1, dy = 0, T = 1, A = 0, cur = AIR;
+  if (rec) rec.push([px, py]);
+  for (let it = 0; it < 400; it++) {
+    nextHit(sc, px, py, dx, dy);
+    if (HT === Infinity) break;
+    A += cur.mu * HT; px += dx * HT; py += dy * HT;
+    if (rec) rec.push([px, py]);
+    const nxt = mediumAt(sc, px + dx * 1e-5, py + dy * 1e-5);
+    if (refract && nxt.n !== cur.n) {
+      let nx = HNX, ny = HNY, ci = -(nx * dx + ny * dy);
+      if (ci < 0) { nx = -nx; ny = -ny; ci = -ci; }
+      const eta = cur.n / nxt.n, k = 1 - eta * eta * (1 - ci * ci);
+      if (k < 0) { dx += 2 * ci * nx; dy += 2 * ci * ny; px += dx * 1e-6; py += dy * 1e-6; continue; }
+      const ct = Math.sqrt(k);
+      const rs = ((cur.n * ci - nxt.n * ct) / (cur.n * ci + nxt.n * ct)) ** 2;
+      const rp = ((cur.n * ct - nxt.n * ci) / (cur.n * ct + nxt.n * ci)) ** 2;
+      T *= 1 - (rs + rp) / 2;
+      dx = eta * dx + (eta * ci - ct) * nx; dy = eta * dy + (eta * ci - ct) * ny;
+      const ln = Math.hypot(dx, dy); dx /= ln; dy /= ln;
+    }
+    cur = nxt; px += dx * 1e-6; py += dy * 1e-6;
+  }
+  if (px >= H - 1e-4 && dx > 1e-9) {
+    const t = (xd - px) / dx; TR_Y = py + dy * t; TR_OK = true; TR_T = T * Math.exp(-A);
+    if (rec) rec.push([xd, TR_Y]);
+  } else { TR_OK = false; TR_T = 0; TR_Y = NaN; }
+}
+let HITS;
+function measure(sc, s, P, refract) {
+  let I = 0; HITS = 0; const xd = H + P.D;
+  for (let k = 0; k < M; k++) {
+    const o = (k - (M - 1) / 2) * P.w / M;
+    trace(sc, s + o, refract, xd, null);
+    if (TR_OK && Math.abs(TR_Y - s) <= P.a / 2) { I += TR_T; HITS++; }
+  }
+  return I / M;
+}
+function airBaseline(P) { let n = 0; for (let k = 0; k < M; k++) if (Math.abs((k - (M - 1) / 2) * P.w / M) <= P.a / 2) n++; return n; }
+
+// ---------- reconstruction ----------
+function fbp(sino, Ns, Nt, ds, smax, filt, N) {
+  const K = Ns, h = new Float64Array(2 * K - 1);
+  for (let n = -(K - 1); n <= K - 1; n++) {
+    let v;
+    if (filt === "ramlak") v = n === 0 ? 1 / (4 * ds * ds) : (n % 2 ? -1 / (n * n * Math.PI * Math.PI * ds * ds) : 0);
+    else v = -2 / (Math.PI * Math.PI * ds * ds * (4 * n * n - 1));
+    h[n + K - 1] = v;
+  }
+  const q = new Float64Array(Nt * Ns);
+  for (let j = 0; j < Nt; j++) for (let i = 0; i < Ns; i++) {
+    let acc = 0; for (let k = 0; k < Ns; k++) acc += sino[j * Ns + k] * h[i - k + K - 1];
+    q[j * Ns + i] = acc * ds;
+  }
+  const img = new Float64Array(N * N), pix = 2 * smax / N, sn = [], cs = [];
+  for (let j = 0; j < Nt; j++) { const th = Math.PI * j / Nt; sn.push(Math.sin(th)); cs.push(Math.cos(th)); }
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = -smax + (x + 0.5) * pix, v = smax - (y + 0.5) * pix;
+    if (u * u + v * v > R1 * R1) continue;
+    let acc = 0;
+    for (let j = 0; j < Nt; j++) {
+      const f = (u * sn[j] + v * cs[j] + smax) / ds, i0 = Math.floor(f), w = f - i0;
+      if (i0 < 0 || i0 >= Ns - 1) continue;
+      acc += (1 - w) * q[j * Ns + i0] + w * q[j * Ns + i0 + 1];
+    }
+    img[y * N + x] = acc * Math.PI / Nt;
+  }
+  return img;
+}
+function truthImage(P, smax, N) {
+  const img = new Float64Array(N * N), pix = 2 * smax / N;
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = -smax + (x + 0.5) * pix, v = smax - (y + 0.5) * pix;
+    for (const o of PHANTOMS[P.phantom]) if (pip(o.pts, u, v)) { img[y * N + x] = o.frac * (P.muo - P.muc); break; }
+  }
+  return img;
+}
+function boundary(m, N) {
+  const b = [];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x; if (!m[i]) continue;
+    if (x === 0 || x === N - 1 || y === 0 || y === N - 1 || !m[i - 1] || !m[i + 1] || !m[i - N] || !m[i + N]) b.push(x, y);
+  }
+  return b;
+}
+function surfDist(A, B, pix) {
+  if (!A.length || !B.length) return null;
+  const d = [];
+  const one = (P, Q) => { for (let i = 0; i < P.length; i += 2) { let mn = Infinity; for (let j = 0; j < Q.length; j += 2) { const dx = P[i] - Q[j], dy = P[i + 1] - Q[j + 1], v = dx * dx + dy * dy; if (v < mn) mn = v; } d.push(Math.sqrt(mn) * pix); } };
+  one(A, B); one(B, A); d.sort((a, b) => a - b);
+  return { hd95: d[Math.floor(0.95 * (d.length - 1))], msd: d.reduce((a, b) => a + b, 0) / d.length };
+}
+function dice(A, B) { let i = 0, a = 0, b = 0; for (let k = 0; k < A.length; k++) { if (A[k]) a++; if (B[k]) b++; if (A[k] && B[k]) i++; } return a + b ? 2 * i / (a + b) : NaN; }
+
+// ---------- drawing ----------
+function fitCanvas(cv, aspect) {
+  const w = cv.clientWidth || 600, dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(w * aspect * dpr);
+  cv.style.height = (w * aspect) + "px";
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); return [ctx, w, w * aspect];
+}
+function drawGeo(P) {
+  const x0 = -H - 6, x1 = H + P.D + 6, y0 = -H - 4, y1 = H + 4;
+  const cv = $("geo"), [ctx, W, Hh] = fitCanvas(cv, (y1 - y0) / (x1 - x0));
+  const k = W / (x1 - x0), X = x => (x - x0) * k, Y = y => (y1 - y) * k;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, Hh);
+  const sc = makeScene(P, P.view, true);
+  ctx.fillStyle = "#dbe9f7"; ctx.fillRect(X(-H), Y(H), L * k, L * k);
+  ctx.strokeStyle = "#8aa"; ctx.lineWidth = 1; ctx.strokeRect(X(-H), Y(H), L * k, L * k);
+  if (sc.gap) {
+    const mis = Math.abs(P.ng - P.nb) > 0.002 || Math.abs(P.ng - P.nc) > 0.002;
+    ctx.beginPath(); ctx.arc(X(0), Y(0), sc.R2 * k, 0, 2 * Math.PI); ctx.fillStyle = mis ? "#f0a04b" : "#cfe0f2"; ctx.fill();
+  }
+  ctx.beginPath(); ctx.arc(X(0), Y(0), R1 * k, 0, 2 * Math.PI); ctx.fillStyle = "#e8f1fb"; ctx.fill(); ctx.strokeStyle = "#8aa"; ctx.stroke();
+  for (const q of sc.polys) {
+    ctx.beginPath(); q.pts.forEach(([x, y], i) => i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))); ctx.closePath();
+    ctx.fillStyle = `rgba(90,30,120,${Math.min(0.85, 0.15 + 3 * (q.m.mu - P.muc))})`; ctx.fill();
+  }
+  const xd = H + P.D;
+  ctx.setLineDash([4, 4]); ctx.strokeStyle = "#999"; ctx.beginPath(); ctx.moveTo(X(xd), Y(y1)); ctx.lineTo(X(xd), Y(y0)); ctx.stroke(); ctx.setLineDash([]);
+  for (let s = -24; s <= 24.001; s += 2) {
+    const rec = []; trace(sc, s, true, xd, rec);
+    const hit = TR_OK && Math.abs(TR_Y - s) <= P.a / 2;
+    ctx.strokeStyle = hit ? `rgba(46,139,87,${0.35 + 0.65 * TR_T})` : "rgba(192,57,43,.85)";
+    ctx.lineWidth = 1.2; ctx.beginPath();
+    rec.forEach(([x, y], i) => { const cx = Math.max(x0, Math.min(x1, x)), cy = Math.max(y0, Math.min(y1, y)); i ? ctx.lineTo(X(cx), Y(cy)) : ctx.moveTo(X(cx), Y(cy)); });
+    ctx.stroke();
+    ctx.strokeStyle = "#333"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(xd), Y(s - P.a / 2)); ctx.lineTo(X(xd), Y(s + P.a / 2)); ctx.stroke();
+  }
+  ctx.fillStyle = "#555"; ctx.font = "12px system-ui";
+  ctx.fillText("laser →", X(-H - 5.5), Y(H + 1.5)); ctx.fillText("detektor", X(xd) - 26, Y(H + 1.5));
+}
+function drawDefl(P) {
+  const cv = $("defl"), [ctx, W, Hh] = fitCanvas(cv, 0.62);
+  const sc = makeScene(P, 0, false), xd = H + P.D, step = 2 * R1 / (P.Ns - 1);
+  const xs = [], ys = [], lost = [];
+  for (let s = -25; s <= 25.0001; s += 0.05) { trace(sc, s, true, xd, null); xs.push(s); if (TR_OK) ys.push(TR_Y - s); else { ys.push(NaN); lost.push(s); } }
+  let lim = Math.max(1.5, P.a * 0.75); for (const v of ys) if (isFinite(v)) lim = Math.max(lim, Math.min(10, Math.abs(v) * 1.1));
+  const ml = 44, mr = 10, mt = 10, mb = 34, pw = W - ml - mr, ph = Hh - mt - mb;
+  const X = s => ml + (s + 25) / 50 * pw, Y = v => mt + (lim - v) / (2 * lim) * ph;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, Hh);
+  ctx.fillStyle = "rgba(46,139,87,.15)"; ctx.fillRect(ml, Y(step / 2), pw, Y(-step / 2) - Y(step / 2));
+  ctx.strokeStyle = "#eee"; ctx.lineWidth = 1; ctx.font = "11px system-ui"; ctx.fillStyle = "#666";
+  const tick = lim > 5 ? 2 : lim > 2 ? 1 : 0.5;
+  for (let v = -Math.floor(lim / tick) * tick; v <= lim; v += tick) { ctx.beginPath(); ctx.moveTo(ml, Y(v)); ctx.lineTo(ml + pw, Y(v)); ctx.stroke(); ctx.fillText(fmt(v, tick < 1 ? 1 : 0), 4, Y(v) + 4); }
+  for (let s = -25; s <= 25; s += 5) { ctx.fillText(String(s), X(s) - 8, Hh - mb + 16); }
+  ctx.fillText("posisi lateral s (mm)", ml + pw / 2 - 50, Hh - 4);
+  ctx.save(); ctx.translate(11, mt + ph / 2 + 40); ctx.rotate(-Math.PI / 2); ctx.restore();
+  ctx.fillText("Δy (mm)", ml + 4, mt + 12);
+  ctx.setLineDash([5, 4]); ctx.strokeStyle = "#888";
+  for (const v of [P.a / 2, -P.a / 2]) if (Math.abs(v) <= lim) { ctx.beginPath(); ctx.moveTo(ml, Y(v)); ctx.lineTo(ml + pw, Y(v)); ctx.stroke(); }
+  ctx.setLineDash([2, 3]); ctx.strokeStyle = "#bbb";
+  for (const s of [-R1, R1, -R1 - P.d, R1 + P.d]) { ctx.beginPath(); ctx.moveTo(X(s), mt); ctx.lineTo(X(s), mt + ph); ctx.stroke(); }
+  ctx.setLineDash([]);
+  ctx.strokeStyle = "#1f6fd1"; ctx.lineWidth = 1.6; ctx.beginPath(); let pen = false;
+  for (let i = 0; i < xs.length; i++) { const v = ys[i]; if (!isFinite(v)) { pen = false; continue; } const yy = Y(Math.max(-lim, Math.min(lim, v))); if (!pen) { ctx.moveTo(X(xs[i]), yy); pen = true; } else ctx.lineTo(X(xs[i]), yy); }
+  ctx.stroke();
+  ctx.fillStyle = "#c0392b"; for (const s of lost) ctx.fillRect(X(s) - 1, mt + ph - 4, 2, 4);
+}
+function drawImg(id, arr, w, h, vmin, vmax) {
+  const cv = $(id); cv.width = w; cv.height = h;
+  const ctx = cv.getContext("2d"), im = ctx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    let v = (arr[i] - vmin) / (vmax - vmin); v = Math.max(0, Math.min(1, v)) * 255;
+    im.data[4 * i] = im.data[4 * i + 1] = im.data[4 * i + 2] = v; im.data[4 * i + 3] = 255;
+  }
+  ctx.putImageData(im, 0, 0);
+}
+
+// ---------- simulation ----------
+function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let running = false;
+async function run() {
+  if (running) return; running = true;
+  const P = readP(), Ns = P.Ns, Nt = P.Nt, smax = R1, ds = 2 * smax / (Ns - 1), N = 128;
+  const S = Array.from({ length: Ns }, (_, i) => -smax + i * ds);
+  const blank = makeScene(P, 0, false), base = airBaseline(P);
+  const Ib = S.map(s => measure(blank, s, P, true)), Ibi = S.map(s => measure(blank, s, P, false)), Iair = base / M;
+  const sino = new Float64Array(Nt * Ns), sinoI = new Float64Array(Nt * Ns);
+  const R = rng(12345), gauss = () => Math.sqrt(-2 * Math.log(R() + 1e-12)) * Math.cos(2 * Math.PI * R());
+  let missed = 0, total = 0, deadRef = 0;
+  for (let j = 0; j < Nt; j++) {
+    const sc = makeScene(P, Math.PI * j / Nt, true);
+    for (let i = 0; i < Ns; i++) {
+      let I = measure(sc, S[i], P, true); missed += base - HITS; total += base;
+      if (P.noise > 0) I *= 1 + P.noise * gauss();
+      const I0 = P.norm === "blanko" ? Ib[i] : Iair;
+      if (I0 < 1e-4) { sino[j * Ns + i] = 0; if (j === 0) deadRef++; }
+      else sino[j * Ns + i] = -Math.log(Math.max(I, 1e-6) / I0);
+      const Ii = measure(sc, S[i], P, false), I0i = P.norm === "blanko" ? Ibi[i] : Iair;
+      sinoI[j * Ns + i] = -Math.log(Math.max(Ii, 1e-9) / I0i);
+    }
+    if (j % 6 === 5) { $("status").textContent = `menghitung… ${Math.round(100 * (j + 1) / Nt)}%`; await new Promise(r => setTimeout(r)); }
+  }
+  $("status").textContent = "merekonstruksi…"; await new Promise(r => setTimeout(r));
+  const rec = fbp(sino, Ns, Nt, ds, smax, P.filt, N), ideal = fbp(sinoI, Ns, Nt, ds, smax, P.filt, N), truth = truthImage(P, smax, N);
+  const contrasts = PHANTOMS[P.phantom].map(o => o.frac * (P.muo - P.muc));
+  const cmax = Math.max(...contrasts), cmin = Math.min(...contrasts);
+  const off = P.norm === "udara" ? P.muc : 0, thr = off + 0.5 * cmin, pix = 2 * smax / N;
+  const mT = truth.map(v => v > 0 ? 1 : 0), mR = rec.map(v => v > thr ? 1 : 0), mI = ideal.map(v => v > thr ? 1 : 0);
+  const bT = boundary(mT, N), sR = surfDist(boundary(mR, N), bT, pix), sI = surfDist(boundary(mI, N), bT, pix);
+  let se = 0, cnt = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = -smax + (x + 0.5) * pix, v = smax - (y + 0.5) * pix; if (u * u + v * v <= R1 * R1) { se += (rec[y * N + x] - ideal[y * N + x]) ** 2; cnt++; } }
+  const rmse = Math.sqrt(se / cnt) / cmax;
+  let maxDef = 0, lostIn = 0; const xd = H + P.D;
+  for (let s = -R1; s <= R1 + 1e-9; s += 0.05) { trace(blank, s, true, xd, null); if (TR_OK) maxDef = Math.max(maxDef, Math.abs(TR_Y - s)); else lostIn++; }
+  let fov = 0;
+  for (let s = 0; s <= R1 + 1e-9; s += 0.05) {
+    trace(blank, s, true, xd, null); const okP = TR_OK && Math.abs(TR_Y - s) < ds / 2;
+    trace(blank, -s, true, xd, null); const okN = TR_OK && Math.abs(TR_Y + s) < ds / 2;
+    if (okP && okN) fov = s; else break;
+  }
+  const nIn = Math.max(P.nb, P.nc), sTIR = P.d > 1e-6 && P.ng < nIn ? R1 * P.ng / P.nc : null;
+  drawImg("sino", sino, Ns, Nt, 0, Math.max(1e-6, ...sino));
+  const lo = off, hi = off + 1.2 * cmax;
+  drawImg("rec", rec, N, N, lo, hi); drawImg("ideal", ideal, N, N, lo, hi); drawImg("truth", truth, N, N, 0, 1.2 * cmax);
+  const f2 = (x, d = 2) => x == null || !isFinite(x) ? "—" : fmt(x, d);
+  const rows = [
+    ["Defleksi maksimum di detektor, phantom blanko (|s| ≤ 20 mm)", maxDef > 10 ? "> 10 mm" : f2(maxDef, 3) + " mm", "< " + f2(ds / 2, 2) + " mm"],
+    ["Medan pandang efektif (defleksi < setengah langkah)", "|s| ≤ " + f2(fov, 1) + " mm", "|s| ≤ 20 mm (seluruh silinder)"],
+    ["Pantul total di permukaan silinder mulai pada", sTIR == null ? "tidak terjadi" : "|s| > " + f2(sTIR, 1) + " mm", "R × n_celah / n_silinder"],
+    ["Berkas hilang (pantul total / keluar sisi), blanko", lostIn ? lostIn + " posisi" : "0", "0"],
+    ["Sub-berkas meleset dari apertur saat pemindaian", f2(100 * missed / Math.max(1, total), 1) + " %", "0 %"],
+    ["HD95 terhadap geometri rancangan", f2(sR && sR.hd95) + " mm", "≤ 1,00 mm (ideal: " + f2(sI && sI.hd95) + " mm)"],
+    ["Mean surface distance", f2(sR && sR.msd) + " mm", "ideal: " + f2(sI && sI.msd) + " mm"],
+    ["Dice terhadap geometri rancangan", f2(dice(mR, mT), 3), "≥ 0,90 (ideal: " + f2(dice(mI, mT), 3) + ")"],
+    ["RMSE citra vs rekonstruksi ideal (relatif kontras)", f2(100 * rmse, 1) + " %", "kecil"]
+  ];
+  $("metrics").innerHTML = "<tr><th>Besaran</th><th>Hasil</th><th>Target / pembanding</th></tr>" + rows.map(r => `<tr><td>${r[0]}</td><td><b>${r[1]}</b></td><td class="muted">${r[2]}</td></tr>`).join("");
+  const pass = maxDef < ds / 2 && fov >= R1 - 0.05 && !lostIn && sR && sR.hd95 <= 1.0 && dice(mR, mT) >= 0.9;
+  $("verdict").innerHTML = pass ? `<span class="ok">Memenuhi target: defleksi di bawah setengah langkah dan HD95 ≤ 1 mm.</span>` : `<span class="no">Belum memenuhi target. Periksa defleksi, berkas hilang, atau HD95 di tabel.</span>`;
+  $("status").textContent = `selesai (${Nt} sudut × ${Ns} posisi × ${M} sub-berkas)`;
+  running = false;
+}
+
+// ---------- wiring ----------
+buildControls(); showVals();
+const live = () => { showVals(); const P = readP(); drawGeo(P); drawDefl(P); };
+document.querySelectorAll("#ctrls input, #ctrls select, #view").forEach(el => el.addEventListener("input", live));
+document.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => {
+  const p = PRESETS[b.dataset.preset]; for (const k in p) $(k).value = p[k]; live(); run();
+}));
+$("run").addEventListener("click", run);
+window.addEventListener("resize", live);
+live(); run();
+</script>
+</body>
+</html>
